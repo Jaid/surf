@@ -70,7 +70,7 @@ Coupled (default) and `--background` sessions are *managed*: Surf owns the brows
 
 **Managed sessions:** A data directory must not already be open in another browser process, including another Surf session. Surf requires an independently owned process: it does not attach to or close your everyday browser. Chromium itself enforces profile exclusivity; a handoff to an existing process is treated as a failed launch. Recent Chrome also refuses remote debugging with its default everyday data directory; use a dedicated directory.
 
-Existing profile files are not rewritten by Surf. Empty/new managed directories receive a small Brave P3A opt-out `Local State`; subsequent preference updates belong to the browser. Temporary profiles additionally turn off “Offer to save passwords” (`credentials_enable_service`), since anything saved would be deleted with the profile; persistent directories keep the browser default.
+Existing profile files are not rewritten by Surf. Empty/new managed directories receive a small Brave P3A opt-out `Local State`; subsequent preference updates belong to the browser. Temporary profiles additionally turn off “Offer to save passwords” (`credentials_enable_service`), since anything saved would be deleted with the profile; persistent directories keep the browser default. With `--download-folder`, temporary profiles also save downloads to that folder without asking.
 
 Normal shutdown is graceful, with a process-tree termination fallback after 10 seconds if the browser is stuck. OS crashes, force-killing Surf, and power loss can leave temporary profiles behind. Do not delete a profile while its browser is running.
 
@@ -109,6 +109,14 @@ surf slop.gallery --app --grant local-network
 ```
 
 Use web permission names as accepted by `navigator.permissions.query()`, like `local-network` (other devices on the local network), `loopback-network` (localhost), `notifications` or `camera`; repeat the flag to combine them. Grants apply to the launch URL’s origin only and last for the browser session. Surf opens a placeholder page first, grants over CDP, then navigates, so even the first requests are allowed. It requires a managed session and an HTTP(S) URL; library options accept `grant: ['local-network']`.
+
+Brave asks where to save each file by default, and since throwaway profiles never remember a choice, every download opens a folder picker. `--download-folder` saves them straight to a folder instead, which is created if necessary:
+
+```powershell
+surf artboard.ing --app --download-folder ~/Pictures/artboard
+```
+
+Files keep the names the page suggests; Chromium appends “ (1)” rather than overwriting an existing file. “Save page as” dialogs also start in that folder. The setting is seeded into the temporary profile’s preferences, so it requires a managed session without `--user-data-dir`; persistent profiles keep whatever download location was chosen in the browser’s settings. Library options accept `downloadFolder: '~/Pictures/artboard'`.
 
 CDP grants full control over the session. Do not expose its port outside loopback or use it with a profile whose data you do not want local debugging clients to access.
 

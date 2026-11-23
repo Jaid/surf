@@ -84,6 +84,9 @@ test('invalid inputs fail without launching', async () => {
     ['--detached', '--grant', 'local-network', 'example.com'],
     ['--grant', 'local-network', 'about:blank'],
     ['--grant', 'Local_Network', 'example.com'],
+    ['--detached', '--download-folder', 'downloads'],
+    ['--download-folder', 'downloads', '--user-data-dir', 'profile'],
+    ['--download-folder', ''],
     ['--detached', '--port', '-1'],
     ['--unmanaged'],
     ['--', '--user-data-dir=elsewhere'],
@@ -93,7 +96,7 @@ test('invalid inputs fail without launching', async () => {
     const result = await cli(...args[0] === 'trace' ? args : ['--dump', ...args])
     expect(result.code).not.toBe(0)
   }
-})
+}, 30_000)
 test('explicit false booleans stay false', async () => {
   const result = await cli('--dump', '--executable-file', Bun.argv[0], '--app=false', '--better-icon=false', '--background=false', '--detached=false')
   expect(result.code).toBe(0)
@@ -255,4 +258,18 @@ test('grant is repeatable and initializes before navigation', async () => {
   expect(dump.navigateTo).toBe('https://example.com:8443/app')
   const help = await cli('--help')
   expect(help.stdout).toContain('--grant')
+})
+test('download folder resolves for a temporary profile without changing the navigation', async () => {
+  const result = await cli('--dump', '--executable-file', Bun.argv[0], 'example.com', '--download-folder', 'downloads')
+  expect(result.code).toBe(0)
+  const dump = JSON.parse(result.stdout) as {
+    downloadFolder: string
+    navigateTo?: string
+    temporary: boolean
+  }
+  expect(dump.downloadFolder).toBe(resolve('downloads'))
+  expect(dump.temporary).toBe(true)
+  expect(dump.navigateTo).toBeUndefined()
+  const help = await cli('--help')
+  expect(help.stdout).toContain('--download-folder')
 })

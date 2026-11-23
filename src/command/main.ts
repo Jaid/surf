@@ -71,6 +71,7 @@ export const run: CommandHandler<typeof mainCommand> = async context => {
       betterIcon: options.betterIcon,
       printLog: options.printLog,
       grant: options.grant,
+      downloadFolder: options.downloadFolder,
       navigateTo: defersNavigation(options) ? options.url : undefined,
       trace: traceOutput,
       tracePerfetto: traceOutput ? traceOutputPaths(traceOutput).perfettoPath : undefined,

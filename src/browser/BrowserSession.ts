@@ -3,6 +3,7 @@ import type {LaunchOptions, ResolvedLaunchOptions} from './options.ts'
 import type {Browser} from 'puppeteer-core'
 
 import {join} from 'forward-slash-path'
+import fs from 'fs-extra'
 import puppeteer from 'puppeteer-core'
 
 import {BrowserLog} from '../log/BrowserLog.ts'
@@ -18,7 +19,10 @@ export class BrowserSession {
   static async launch(input: LaunchOptions = {}) {
     const options = resolveOptions(input)
     const executable = await resolveExecutable(options.executableFile)
-    const userData = await UserData.create(options.userDataDir, options.profile)
+    if (options.downloadFolder !== undefined) {
+      await fs.mkdir(options.downloadFolder, {recursive: true})
+    }
+    const userData = await UserData.create(options.userDataDir, options.profile, options.downloadFolder)
     const args = browserArguments(options, userData.path)
     let browser: Browser | undefined
     let log: BrowserLog | undefined

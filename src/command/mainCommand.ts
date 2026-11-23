@@ -45,6 +45,10 @@ const mainCommand = defineCommand({
       short: 'u',
       description: 'Persistent data directory; omitted means temporary, or browser default with --detached',
     },
+    downloadFolder: {
+      type: String,
+      description: 'Save downloads to this folder without asking; requires a temporary profile',
+    },
     profile: {
       type: String,
       default: 'Default',

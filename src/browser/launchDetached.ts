@@ -17,6 +17,9 @@ export const resolveDetachedOptions = (input: DetachedLaunchOptions = {}) => {
   if (options.grant?.length) {
     throw new Error('--grant requires a managed session, since permissions are granted over CDP.')
   }
+  if (options.downloadFolder !== undefined) {
+    throw new Error('--download-folder requires a managed session, since it is seeded into the temporary profile.')
+  }
   if (options.betterIcon) {
     throw new Error('Detached launches do not support --better-icon. Use a managed session instead.')
   }

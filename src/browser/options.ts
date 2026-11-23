@@ -8,6 +8,7 @@ export type LaunchOptions = {
   args?: Array<string>
   betterIcon?: boolean
   cacheFolder?: string
+  downloadFolder?: string
   executableFile?: string
   grant?: Array<string>
   kiosk?: boolean
@@ -68,6 +69,9 @@ export const resolveOptions = (options: LaunchOptions = {}) => {
   if (options.betterIcon && (!options.app || process.platform !== 'win32' || !/^https?:/.test(url))) {
     throw new Error('--better-icon requires Windows, --app, and an HTTP(S) URL.')
   }
+  if (options.downloadFolder !== undefined && options.userDataDir !== undefined) {
+    throw new Error('--download-folder requires a temporary profile, since Surf never rewrites the preferences of a --user-data-dir. Persistent profiles keep the download location chosen in the browser’s settings.')
+  }
   const args = options.args ?? []
   for (const arg of args) {
     if (!arg.startsWith('--') || /[\u{0}-\u{1F}]/u.test(arg) || reservedArguments.test(arg)) {
@@ -88,6 +92,7 @@ export const resolveOptions = (options: LaunchOptions = {}) => {
     timeout: integer(options.timeout ?? 30_000, 'timeout', 1, 2_147_483_647),
     args,
     userDataDir: options.userDataDir === undefined ? undefined : resolvePath(options.userDataDir),
+    downloadFolder: options.downloadFolder === undefined ? undefined : resolvePath(options.downloadFolder),
     cacheFolder: resolvePath(options.cacheFolder ?? defaultCacheFolder()),
   }
 }

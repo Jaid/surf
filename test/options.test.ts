@@ -77,6 +77,15 @@ test('permission grants defer navigation to the URL’s origin', () => {
     })).toThrow('HTTP(S) URL')
   }
 })
+test('download folders resolve like other paths and need a temporary profile', () => {
+  expect(resolveOptions({}).downloadFolder).toBeUndefined()
+  expect(resolveOptions({downloadFolder: '~/Downloads/surf'}).downloadFolder).toBe(`${homedir().replaceAll('\\', '/')}/Downloads/surf`)
+  expect(() => resolveOptions({
+    downloadFolder: 'downloads',
+    userDataDir: 'profile',
+  })).toThrow('temporary profile')
+  expect(() => resolveOptions({downloadFolder: ' '})).toThrow()
+})
 test('home expansion and Windows argument quoting', () => {
   expect(resolvePath('~/surf')).toBe(`${homedir().replaceAll('\\', '/')}/surf`)
   expect(quoteWindowsArgument('')).toBe('""')

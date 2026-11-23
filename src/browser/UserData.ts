@@ -1,10 +1,27 @@
 import {tmpdir} from 'node:os'
+import {normalize} from 'node:path'
 
 import {join} from 'forward-slash-path'
 import fs from 'fs-extra'
 
+/** download preferences that save to the folder without asking */
+const downloadPreferences = (downloadFolder: string) => {
+  // Chromium on Windows cancels every download into a folder written with forward slashes.
+  const folder = normalize(downloadFolder)
+  return {
+    download: {
+      default_directory: folder,
+      prompt_for_download: false,
+    },
+    savefile: {default_directory: folder},
+  }
+}
+
 export class UserData {
-  static async create(path?: string, profile = 'Default') {
+  static async create(path?: string, profile = 'Default', downloadFolder?: string) {
+    if (path !== undefined && downloadFolder !== undefined) {
+      throw new Error('A download folder can only be seeded into a temporary profile.')
+    }
     const temporary = path === undefined
     const rawFolder = path ?? await fs.mkdtemp(join(tmpdir(), 'surf-'))
     const folder = rawFolder.replaceAll('\\', '/')
@@ -30,6 +47,7 @@ export class UserData {
         await fs.mkdir(join(folder, profile))
         await fs.writeFile(join(folder, profile, 'Preferences'), JSON.stringify({
           credentials_enable_service: false,
+          ...downloadFolder === undefined ? {} : downloadPreferences(downloadFolder),
         }), {flag: 'wx'})
       }
       return data

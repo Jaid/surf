@@ -29,6 +29,22 @@ test('throwaway profiles disable password saving in the selected profile directo
   expect(await Bun.file(join(data.path, 'Default/Preferences')).exists()).toBe(false)
   await data.dispose()
 })
+test('throwaway profiles can save downloads to a folder without asking', async () => {
+  const downloadFolder = join(root, 'downloads')
+  const data = await UserData.create(undefined, 'Default', downloadFolder)
+  const nativeFolder = process.platform === 'win32' ? downloadFolder.replaceAll('/', '\\') : downloadFolder
+  expect(await Bun.file(join(data.path, 'Default/Preferences')).json()).toEqual({
+    credentials_enable_service: false,
+    download: {
+      default_directory: nativeFolder,
+      prompt_for_download: false,
+    },
+    savefile: {default_directory: nativeFolder},
+  })
+  await data.dispose()
+  await expect(UserData.create(join(root, 'persistent with downloads'), 'Default', downloadFolder)).rejects.toThrow('temporary profile')
+  expect(await fs.pathExists(join(root, 'persistent with downloads'))).toBe(false)
+})
 test('explicit new directories are kept', async () => {
   const path = join(root, 'new profile')
   const data = await UserData.create(path)

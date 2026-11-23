@@ -43,6 +43,51 @@ integration('granted permissions are in place before the page’s first script r
   await page!.waitForFunction('document.title !== ""')
   expect(await page!.title()).toBe('granted')
 }, 30_000)
+integration('downloads land in the download folder without asking, keeping files of the same name', async () => {
+  const root = await fs.mkdtemp(join(tmpdir(), 'surf-download-test-'))
+  const downloadFolder = join(root, 'not yet existing')
+  try {
+    using server = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      // Like an app saving its export: an anchor with a download attribute and a blob URL.
+      fetch: () => new Response('<button>Save</button><script>document.querySelector("button").onclick = () => Object.assign(document.createElement("a"), {href: URL.createObjectURL(new Blob(["surf"])), download: "artboard.png"}).click()</script>', {headers: {'content-type': 'text/html'}}),
+    })
+    await using session = await BrowserSession.launch({
+      executableFile,
+      url: server.url.href,
+      downloadFolder,
+      args: ['--headless=new'],
+    })
+    const target = await session.browser.waitForTarget(candidate => candidate.url().startsWith(server.url.origin))
+    const page = (await target.page())!
+    // The target already reports the URL while its document is still being replaced.
+    await page.waitForSelector('button')
+    /** finished downloads, since unfinished ones are .crdownload files */
+    const waitForDownloads = async (count: number) => {
+      const deadline = Date.now() + 10_000
+      let names: Array<string> = []
+      while (Date.now() < deadline && names.length < count) {
+        await Bun.sleep(100)
+        const entries = await fs.readdir(downloadFolder)
+        names = entries.filter(name => name.endsWith('.png')).toSorted()
+      }
+      return names
+    }
+    await page.click('button')
+    await waitForDownloads(1)
+    await page.click('button')
+    expect(await waitForDownloads(2)).toEqual(['artboard (1).png', 'artboard.png'])
+    expect(await Bun.file(join(downloadFolder, 'artboard (1).png')).text()).toBe('surf')
+  } finally {
+    await fs.rm(root, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    })
+  }
+}, 30_000)
 /** Closes a session whose page sends a keepalive request on pagehide and returns what the collector received. */
 async function closeWithExitRequest() {
   const exits: Array<string> = []
