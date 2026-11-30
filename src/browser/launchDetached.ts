@@ -8,11 +8,14 @@ import {hasToolCallOverrides} from '../webmcp/toolCalls.ts'
 import {performanceArguments, resolveOptions} from './options.ts'
 import {resolveExecutable} from './resolveExecutable.ts'
 
-export type DetachedLaunchOptions = Omit<LaunchOptions, keyof ToolCallOptions | 'betterIcon' | 'cacheFolder' | 'timeout'>
+export type DetachedLaunchOptions = Omit<LaunchOptions, keyof ToolCallOptions | 'betterIcon' | 'cacheFolder' | 'extensions' | 'timeout'>
 
 export const resolveDetachedOptions = (input: DetachedLaunchOptions = {}) => {
   // Also reject incompatible options from JavaScript callers rather than ignoring them.
   const options = input as LaunchOptions
+  if (options.extensions?.length) {
+    throw new Error('--extension requires a managed session to install extensions and clean up their files. Use --background instead of --detached.')
+  }
   if (options.printLog?.length) {
     throw new Error('--print-log requires a coupled browser.')
   }

@@ -1,3 +1,4 @@
+import type {SessionExtensions} from '../extensions/SessionExtensions.ts'
 import type {IconOverride} from '../icon/IconOverride.ts'
 import type {PageToolCalls} from '../webmcp/PageToolCalls.ts'
 import type {LaunchOptions, ResolvedLaunchOptions} from './options.ts'
@@ -23,11 +24,19 @@ export class BrowserSession {
     if (options.downloadFolder !== undefined) {
       await fs.mkdir(options.downloadFolder, {recursive: true})
     }
-    const userData = await UserData.create(options.userDataDir, options.profile, options.downloadFolder)
-    const args = browserArguments(options, userData.path)
+    const resources = new AsyncDisposableStack
     let browser: Browser | undefined
     let log: BrowserLog | undefined
     try {
+      let extensions: SessionExtensions | undefined
+      if (options.extensions.length) {
+        const {SessionExtensions} = await import('../extensions/SessionExtensions.ts')
+        extensions = resources.use(new SessionExtensions)
+        await extensions.prepare(options.extensions)
+      }
+      const userData = await UserData.create(options.userDataDir, options.profile, options.downloadFolder)
+      resources.defer(() => userData.dispose())
+      const args = browserArguments(options, userData.path)
       browser = await puppeteer.launch({
         executablePath: executable,
         args,
@@ -40,8 +49,10 @@ export class BrowserSession {
         handleSIGINT: false,
         handleSIGTERM: false,
         handleSIGHUP: false,
+      }).catch((error: unknown) => {
+        throw new Error(`Browser launch failed. The user data directory must not already be in use; Chrome also requires a non-default data directory for remote debugging.\n${String(error)}`, {cause: error})
       })
-      const session = new BrowserSession(browser, userData, options, executable, args)
+      const session = new BrowserSession(browser, userData, options, executable, args, resources, extensions)
       if (options.grant.length) {
         const {origin} = new URL(options.url)
         await browser.setPermission(origin, ...options.grant.map(name => ({
@@ -54,7 +65,7 @@ export class BrowserSession {
         session.log = log
       }
       if (defersNavigation(options)) {
-        session.toolCalls = await navigateInitialPage(browser, options, () => session.toolFailure.resolve(1))
+        session.toolCalls = await navigateInitialPage(browser, options, () => session.toolFailure.resolve(1), extensions && (() => extensions.install(session.browser)))
       }
       if (options.betterIcon) {
         try {
@@ -66,17 +77,14 @@ export class BrowserSession {
       }
       return session
     } catch (error) {
-      try {
-        await log?.[Symbol.asyncDispose]()
-        await browser?.close()
-      } finally {
-        await userData.dispose()
-      }
-      // The process already launched: report the actual setup failure (e.g. a chain timeout during navigation), not a profile conflict.
+      await using rollback = resources
       if (browser) {
-        throw error
+        rollback.use(browser)
       }
-      throw new Error(`Browser launch failed. The user data directory must not already be in use; Chrome also requires a non-default data directory for remote debugging.\n${String(error)}`, {cause: error})
+      if (log) {
+        rollback.use(log)
+      }
+      throw error
     }
   }
   readonly exited: Promise<number>
@@ -96,6 +104,8 @@ export class BrowserSession {
     readonly options: ResolvedLaunchOptions,
     readonly executable: string,
     readonly args: Array<string>,
+    private readonly resources: AsyncDisposableStack,
+    private readonly extensions?: SessionExtensions,
   ) {
     const child = browser.process()!
     this.pid = child.pid!
@@ -117,6 +127,7 @@ export class BrowserSession {
       temporary: this.userData.temporary,
       url: this.options.url,
       webSocketDebuggerUrl: this.browser.wsEndpoint(),
+      ...this.extensions ? {extensions: this.extensions.installed} : {},
     }
   }
 
@@ -164,7 +175,7 @@ export class BrowserSession {
       } finally {
         try {
           await this.exited
-          await this.userData.dispose()
+          await this.resources.disposeAsync()
         } finally {
           clearTimeout(timer)
         }

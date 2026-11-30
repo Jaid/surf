@@ -54,6 +54,10 @@ const mainCommand = defineCommand({
       type: String,
       description: 'Save downloads to this folder without asking; requires a temporary profile',
     },
+    extension: {
+      type: [String],
+      description: 'Install a local .crx, .zip or unpacked extension folder before opening the URL; repeat for multiple extensions',
+    },
     profile: {
       type: String,
       default: 'Default',

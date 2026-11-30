@@ -120,6 +120,20 @@ Files keep the names the page suggests; Chromium appends “ (1)” rather than 
 
 CDP grants full control over the session. Do not expose its port outside loopback or use it with a profile whose data you do not want local debugging clients to access.
 
+### Loading local extensions
+
+Repeat `--extension <path>` for each unpacked folder, ZIP or CRX you want installed in the session. Each occurrence takes one path; spaces and commas in quoted paths are fine. Put Surf flags before the `--` separator for browser arguments.
+
+```powershell
+surf localhost:5173 --background --extension './my dev extension' --extension './releases/theme.zip' --extension './releases/tools.crx'
+```
+
+Unpacked folders must contain `manifest.json`. Archives can contain the manifest at the root or in one enclosing folder. Surf checks a CRX2 or CRX3 package’s developer signature and preserves its extension ID. A ZIP without a manifest `key` gets a path-derived ID that can change between sessions. ZIP and CRX inputs are limited to 512 MB each, with at most 65 536 entries and 1 GB of extracted data per archive. Only install packages you trust: a valid signature establishes package integrity, not that the extension is safe or reviewed by a store.
+
+Surf loads folders in place and keeps extracted files in a temporary directory until the browser exits, including with `--background`. It does not delete your source files. Installation uses Chromium’s `Extensions.loadUnpacked` debugging API rather than a comma-separated browser switch. Use a current Chrome or Brave build that supports it; browser extension policies and supported manifest versions still apply. `--detached` cannot install session extensions. Use a dedicated profile rather than installing over an existing extension with the same ID.
+
+Extensions are installed in the specified order before navigation to the requested URL, so content scripts can run on the first load. A failed install fails startup instead of silently opening the page without the extension. Launch info includes `extensions: [{source, id}]`; `--dump` shows resolved source paths without reading or extracting packages. Library launches accept `extensions: ['./my-extension', './theme.zip']`.
+
 ### Calling WebMCP tools
 
 Pass `--tool-calls` a single JSON5 array to call tools exposed by the launch page. Each entry has a `name` and an optional `args` object. Omitted arguments are sent as `{}`.
@@ -206,7 +220,7 @@ The library's `recordBrowserTrace()` remains single-shot by default. Opt into in
 surf localhost:5173 --trace --surf-controls
 ```
 
-`--surf-controls` loads a small MV3 extension into the launched browser that adds **Stop trace** and **End session** to the right-click menu. **Stop trace** acts like Enter in the terminal: while recording it stops and saves; afterward the item reads **Start trace** and starts the next recording (also the first one with `--trace-start manual`). **End session** acts like Ctrl+C: it saves an active recording, then closes the browser. With `--exit-after-trace`, where both keys end the session, only **End session** is shown. The extension reaches Surf through a token-protected WebSocket on 127.0.0.1 and is deleted with the session. Since menu clicks replace Enter, repeated recordings also work without an interactive terminal. It requires launch-time `--trace` and a browser that honors `--load-extension` (Chromium and Brave do; recent Google Chrome builds ignore it).
+`--surf-controls` loads a small MV3 extension into the launched browser that adds **Stop trace** and **End session** to the right-click menu. **Stop trace** acts like Enter in the terminal: while recording it stops and saves; afterward the item reads **Start trace** and starts the next recording (also the first one with `--trace-start manual`). **End session** acts like Ctrl+C: it saves an active recording, then closes the browser. With `--exit-after-trace`, where both keys end the session, only **End session** is shown. The extension reaches Surf through a token-protected WebSocket on 127.0.0.1 and is deleted with the session. Since menu clicks replace Enter, repeated recordings also work without an interactive terminal. It requires launch-time `--trace` and uses the same session installer as `--extension`; you can use both together.
 
 ### Saving and finalization timeouts
 

@@ -6,7 +6,7 @@ import {temporaryFile} from 'tempy'
 import {BrowserSession} from '../browser/BrowserSession.ts'
 import {launchBackground} from '../browser/launchBackground.ts'
 import {detachedArguments, launchDetached, resolveDetachedOptions} from '../browser/launchDetached.ts'
-import {browserArguments, defersNavigation, integer, resolveOptions} from '../browser/options.ts'
+import {browserArguments, defersNavigation, integer, resolveOptions, validateExtensionArgs} from '../browser/options.ts'
 import {resolveExecutable} from '../browser/resolveExecutable.ts'
 import {SurfControls} from '../controls/SurfControls.ts'
 import {StopRequest} from '../lib/StopRequest.ts'
@@ -56,32 +56,38 @@ export const run: CommandHandler<typeof mainCommand> = async context => {
     ...flags,
     url: flags.url ?? parameters.url,
     args: parameters.browserArguments,
+    extensions: flags.extension,
   }
   const options = flags.detached ? resolveDetachedOptions(input) : resolveOptions(input)
+  if (flags.surfControls) {
+    validateExtensionArgs(options.args)
+  }
   if (!options.toolCalls.length && hasToolCallOverrides(flags)) {
     throw new Error('--tool-calls-required, --tool-calls-always, --tool-call-timeout and --tool-chain-timeout require a nonempty --tool-calls array.')
   }
   if (flags.dump) {
     const executable = await resolveExecutable(options.executableFile)
+    const plan = flags.surfControls ? {
+      ...options,
+      extensions: [...options.extensions, '<surf-controls-extension>'],
+    } : options
     console.log(JSON.stringify({
       executable,
-      args: flags.detached ? detachedArguments(options, input.port !== undefined) : browserArguments({
-        ...options,
-        args: flags.surfControls ? [...options.args, '--load-extension=<surf-controls-extension>'] : options.args,
-      }, options.userDataDir ?? '<temporary-user-data-dir>'),
+      args: flags.detached ? detachedArguments(options, input.port !== undefined) : browserArguments(plan, options.userDataDir ?? '<temporary-user-data-dir>'),
       temporary: !flags.detached && !options.userDataDir,
       background: flags.background,
       detached: flags.detached,
       betterIcon: options.betterIcon,
       printLog: options.printLog,
       grant: options.grant,
+      extensions: plan.extensions,
       toolCalls: options.toolCalls,
       toolCallsRequired: options.toolCalls.length ? options.toolCallsRequired : undefined,
       toolCallsAlways: options.toolCalls.length ? options.toolCallsAlways : undefined,
       toolCallTimeout: options.toolCalls.length ? options.toolCallTimeout : undefined,
       toolChainTimeout: options.toolCalls.length ? options.toolChainTimeout : undefined,
       downloadFolder: options.downloadFolder,
-      navigateTo: defersNavigation(options) ? options.url : undefined,
+      navigateTo: defersNavigation(plan) ? options.url : undefined,
       trace: traceOutput,
       tracePerfetto: traceOutput ? traceOutputPaths(traceOutput).perfettoPath : undefined,
       traceCategories,
@@ -107,7 +113,7 @@ export const run: CommandHandler<typeof mainCommand> = async context => {
   await using controls = flags.surfControls ? await SurfControls.create() : undefined
   await using session = await BrowserSession.launch(controls ? {
     ...options,
-    args: controls.browserArguments(options.args),
+    extensions: [...options.extensions, controls.folder],
   } : options)
   using _endListener = controls?.on('end', () => stop.stop(130))
   controls?.showEnd(true)

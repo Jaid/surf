@@ -67,15 +67,6 @@ export class SurfControls {
     return `ws://127.0.0.1:${this.server.port}/${this.token}`
   }
 
-  /** Adds the extension to browser arguments, keeping extensions the user loads. */
-  browserArguments(args: ReadonlyArray<string> = []) {
-    const index = args.findLastIndex(arg => arg.startsWith('--load-extension='))
-    if (index === -1) {
-      return [...args, `--load-extension=${this.folder}`]
-    }
-    return args.with(index, `${args[index]},${this.folder}`)
-  }
-
   on(action: SurfControlsAction, listener: () => void): Disposable {
     this.listeners[action].add(listener)
     return {[Symbol.dispose]: () => this.listeners[action].delete(listener)}

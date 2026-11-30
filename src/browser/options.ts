@@ -12,6 +12,7 @@ export type LaunchOptions = ToolCallOptions & {
   cacheFolder?: string
   downloadFolder?: string
   executableFile?: string
+  extensions?: ReadonlyArray<string>
   grant?: Array<string>
   kiosk?: boolean
   performance?: boolean
@@ -59,6 +60,22 @@ export const resolveGrant = (permissions: ReadonlyArray<string> = [], url: strin
 
 // These switches would invalidate ownership, window mode, or endpoint discovery.
 const reservedArguments = /^(?:--?|\/)(?:user-data-dir|profile-directory|remote-debugging[^=]*|app|app-id|enable-background-mode|kiosk|new-window|no-startup-window|restore-last-session)(?:=|$)/i
+export const validateExtensionArgs = (args: ReadonlyArray<string>) => {
+  if (args.some(arg => /^--disable-extensions(?:-except)?(?:=|$)/.test(arg))) {
+    throw new Error('--extension cannot be combined with --disable-extensions or --disable-extensions-except.')
+  }
+}
+const resolveExtensions = (paths: unknown = []) => {
+  if (!Array.isArray(paths)) {
+    throw new TypeError('--extension targets must be supplied as an array of local paths.')
+  }
+  return [...new Set(Array.from(paths, (path: unknown) => {
+    if (typeof path !== 'string' || !path.trim() || path.includes('\0')) {
+      throw new Error('--extension expects one nonempty local path per occurrence.')
+    }
+    return resolvePath(path)
+  }))]
+}
 export const resolveOptions = (options: LaunchOptions = {}) => {
   const url = normalizeUrl(options.url)
   const profile = options.profile ?? 'Default'
@@ -81,8 +98,13 @@ export const resolveOptions = (options: LaunchOptions = {}) => {
     }
   }
   const toolCalls = resolveToolCalls(options.toolCalls)
+  const extensions = resolveExtensions(options.extensions)
+  if (extensions.length) {
+    validateExtensionArgs(args)
+  }
   return {
     ...options,
+    extensions,
     printLog: resolvePrintLog(options.printLog),
     toolCalls,
     toolCallsAlways: options.toolCallsAlways ?? toolCallDefaults.toolCallsAlways,
@@ -116,7 +138,7 @@ export const performanceArguments = (options: ResolvedLaunchOptions) => (options
 ] : [])
 
 // Install observers and permissions before the page makes its first request or registers tools.
-export const defersNavigation = (options: ResolvedLaunchOptions) => options.printLog.length > 0 || options.grant.length > 0 || options.toolCalls.length > 0
+export const defersNavigation = (options: ResolvedLaunchOptions) => options.printLog.length > 0 || options.grant.length > 0 || options.toolCalls.length > 0 || options.extensions.length > 0
 
 // Chromium ignores --app for non-web-safe schemes like about: and opens a regular tabbed window instead.
 const appPlaceholderUrl = 'data:,'

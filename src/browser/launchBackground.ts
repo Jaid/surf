@@ -1,3 +1,4 @@
+import type {InstalledExtension} from '../extensions/SessionExtensions.ts'
 import type {LaunchOptions} from './options.ts'
 
 import {join} from 'forward-slash-path'
@@ -10,6 +11,7 @@ import {resolveExecutable} from './resolveExecutable.ts'
 
 export type BackgroundInfo = {
   executable: string
+  extensions?: Array<InstalledExtension>
   logFile: string
   pid: number
   temporary: boolean

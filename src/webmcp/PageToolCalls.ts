@@ -8,10 +8,10 @@ import {ToolCallQueue} from './ToolCallQueue.ts'
 
 /** Owns the launch tab’s tool chains. Only the current pass may advance or fail the run. */
 export class PageToolCalls {
-  static async start(target: Target, options: ResolvedLaunchOptions, onRequiredFailure: () => void) {
+  static async start(target: Target, options: ResolvedLaunchOptions, onRequiredFailure: () => void, beforeNavigate?: () => Promise<void>) {
     const calls = new PageToolCalls(options, onRequiredFailure)
     try {
-      const navigation = calls.navigate(target)
+      const navigation = calls.navigate(target, beforeNavigate)
       const initial = calls.begin(navigation)
       // An optional chain can exhaust its budget during navigation without canceling the browser launch. Actual CDP/setup failures still reject.
       await (options.toolCallsRequired ? initial.ready : navigation)
@@ -57,7 +57,7 @@ export class PageToolCalls {
     return queue
   }
 
-  private async navigate(target: Target) {
+  private async navigate(target: Target, beforeNavigate?: () => Promise<void>) {
     const session = await target.createCDPSession()
     const detach = () => {
       void session.detach().catch(() => {})
@@ -78,6 +78,7 @@ export class PageToolCalls {
       throw new Error('No launch page found for --tool-calls.')
     }
     await session.send('Page.enable')
+    await beforeNavigate?.()
     const {frameId} = await session.send('Page.navigate', {url: this.options.url})
     return this.observe(page, session, frameId)
   }

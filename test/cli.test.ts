@@ -111,6 +111,26 @@ test('explicit false booleans stay false', async () => {
   expect(dump.betterIcon).toBe(false)
   expect(dump.args.some(arg => arg.startsWith('--app='))).toBe(false)
 })
+test('extension sources are repeatable, planned without extraction and compatible with Surf controls', async () => {
+  for (const mode of [['--background'], ['--trace', '--surf-controls']]) {
+    const result = await cli('--dump', '--executable-file', Bun.argv[0], '--app', 'example.com', ...mode, '--extension', 'local folder', '--extension', 'a,b.crx', '--extension', 'archive.zip', '--', '--mute-audio')
+    expect(result.code).toBe(0)
+    const plan = JSON.parse(result.stdout) as {
+      args: Array<string>
+      extensions: Array<string>
+      navigateTo: string
+    }
+    expect(plan.extensions).toEqual([...['local folder', 'a,b.crx', 'archive.zip'].map(path => resolve(path)), ...mode.includes('--surf-controls') ? ['<surf-controls-extension>'] : []])
+    expect(plan.args).toContain('--mute-audio')
+    expect(plan.args.at(-1)).toBe('--app=data:,')
+    expect(plan.navigateTo).toBe('https://example.com/')
+  }
+  for (const args of [['--extension'], ['--extension', 'archive.zip', '--detached'], ['--extension', 'archive.zip', '--', '--disable-extensions'], ['--trace', '--surf-controls', '--', '--disable-extensions']]) {
+    const result = await cli('--dump', ...args)
+    expect(result.code).not.toBe(0)
+    expect(result.stderr).toContain('--extension')
+  }
+})
 test('background CLI dump keeps a managed, temporary profile', async () => {
   for (const flag of ['--background', '-b']) {
     const result = await cli('example.com', flag, '--dump', '--executable-file', Bun.argv[0])
