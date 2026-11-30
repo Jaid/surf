@@ -15,6 +15,7 @@ import {resolveTraceStopTimeout} from '../trace/finishTracing.ts'
 import {recordTraceSeries} from '../trace/recordTraceSeries.ts'
 import {traceOutputPaths} from '../trace/TraceOutput.ts'
 import {requireTraceInput, validateTraceStart} from '../trace/waitForTraceStart.ts'
+import {hasToolCallOverrides} from '../webmcp/toolCalls.ts'
 
 // eslint-disable-next-line typescript/no-misused-promises
 export const run: CommandHandler<typeof mainCommand> = async context => {
@@ -57,8 +58,8 @@ export const run: CommandHandler<typeof mainCommand> = async context => {
     args: parameters.browserArguments,
   }
   const options = flags.detached ? resolveDetachedOptions(input) : resolveOptions(input)
-  if (!options.toolCalls.length && (flags.toolCallTimeout !== undefined || flags.toolChainTimeout !== undefined)) {
-    throw new Error('--tool-call-timeout and --tool-chain-timeout require a nonempty --tool-calls array.')
+  if (!options.toolCalls.length && hasToolCallOverrides(flags)) {
+    throw new Error('--tool-calls-required, --tool-calls-always, --tool-call-timeout and --tool-chain-timeout require a nonempty --tool-calls array.')
   }
   if (flags.dump) {
     const executable = await resolveExecutable(options.executableFile)
@@ -75,6 +76,8 @@ export const run: CommandHandler<typeof mainCommand> = async context => {
       printLog: options.printLog,
       grant: options.grant,
       toolCalls: options.toolCalls,
+      toolCallsRequired: options.toolCalls.length ? options.toolCallsRequired : undefined,
+      toolCallsAlways: options.toolCalls.length ? options.toolCallsAlways : undefined,
       toolCallTimeout: options.toolCalls.length ? options.toolCallTimeout : undefined,
       toolChainTimeout: options.toolCalls.length ? options.toolChainTimeout : undefined,
       downloadFolder: options.downloadFolder,
@@ -109,7 +112,6 @@ export const run: CommandHandler<typeof mainCommand> = async context => {
   using _endListener = controls?.on('end', () => stop.stop(130))
   controls?.showEnd(true)
   console.log(JSON.stringify(session.info))
-  void session.toolCallResults.catch(() => stop.stop(1))
   if (stop.code !== undefined) {
     process.exitCode = stop.code
     return
@@ -133,11 +135,11 @@ export const run: CommandHandler<typeof mainCommand> = async context => {
         userDataDir: session.userData.path,
         metadata: {SurfArguments: [session.executable, ...session.args]},
       }),
-    }, Promise.race([session.exited, stop.promise]))
+    }, Promise.race([session.outcome, stop.promise]))
     if (result.code !== undefined || flags.exitAfterTrace) {
       process.exitCode = result.code ?? 0
       return
     }
   }
-  process.exitCode = await Promise.race([session.exited, stop.promise])
+  process.exitCode = await Promise.race([session.outcome, stop.promise])
 }

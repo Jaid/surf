@@ -45,8 +45,7 @@ if (import.meta.main) {
       logFile,
     }})
     await log(`Browser ${session.pid} started; user data: ${session.userData.path}`)
-    void session.toolCallResults.catch(() => stop.stop(1))
-    process.exitCode = await Promise.race([session.exited, stop.promise])
+    process.exitCode = await Promise.race([session.outcome, stop.promise])
   } catch (error) {
     await log(Error.isError(error) ? error.stack : error)
     await status({error: String(error)})

@@ -1,5 +1,5 @@
 import type {IconOverride} from '../icon/IconOverride.ts'
-import type {ToolCallQueue} from '../webmcp/ToolCallQueue.ts'
+import type {PageToolCalls} from '../webmcp/PageToolCalls.ts'
 import type {LaunchOptions, ResolvedLaunchOptions} from './options.ts'
 import type {Browser} from 'puppeteer-core'
 
@@ -54,7 +54,7 @@ export class BrowserSession {
         session.log = log
       }
       if (defersNavigation(options)) {
-        session.toolQueue = await navigateInitialPage(browser, options)
+        session.toolCalls = await navigateInitialPage(browser, options, () => session.toolFailure.resolve(1))
       }
       if (options.betterIcon) {
         try {
@@ -80,12 +80,15 @@ export class BrowserSession {
     }
   }
   readonly exited: Promise<number>
+  /** The browser’s exit code, or 1 as soon as any required tool chain fails. */
+  readonly outcome: Promise<number>
   readonly pid: number
 
   private closing?: Promise<void>
   private icon?: IconOverride
   private log?: BrowserLog
-  private toolQueue?: ToolCallQueue
+  private toolCalls?: PageToolCalls
+  private readonly toolFailure = Promise.withResolvers<number>()
 
   private constructor(
     readonly browser: Browser,
@@ -103,6 +106,7 @@ export class BrowserSession {
         child.once('exit', code => resolve(code ?? 1))
       }
     })
+    this.outcome = Promise.race([this.exited, this.toolFailure.promise])
   }
 
   get info() {
@@ -116,9 +120,9 @@ export class BrowserSession {
     }
   }
 
-  /** Tool outputs in call order, or the completed prefix if the page/session was closed. Failed invocations and timeouts reject. */
+  /** Results of the latest chain when read. Failure rejects even for optional calls; closure or replacement returns the completed prefix. */
   get toolCallResults(): Promise<Array<unknown>> {
-    return this.toolQueue?.results ?? Promise.resolve([])
+    return this.toolCalls?.results ?? Promise.resolve([])
   }
 
   close() {
@@ -146,7 +150,7 @@ export class BrowserSession {
 
   private async dispose() {
     try {
-      this.toolQueue?.[Symbol.dispose]()
+      this.toolCalls?.[Symbol.dispose]()
       // Before the log goes away, so it still prints what the pages send while closing.
       await this.closePages()
       await this.log?.[Symbol.asyncDispose]()

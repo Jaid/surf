@@ -280,6 +280,8 @@ test('tool-calls accepts a single JSON5 argument and preserves call order in the
     args: Array<string>
     navigateTo: string
     toolCalls: Array<unknown>
+    toolCallsAlways: boolean
+    toolCallsRequired: boolean
     toolCallTimeout: number
     toolChainTimeout: number
   }
@@ -292,13 +294,36 @@ test('tool-calls accepts a single JSON5 argument and preserves call order in the
   }, {name: 'paint'}])
   expect(dump.args).toContain('--app=data:,')
   expect(dump.navigateTo).toBe('http://localhost:5173/')
+  expect(dump.toolCallsAlways).toBe(false)
+  expect(dump.toolCallsRequired).toBe(true)
   expect(dump.toolCallTimeout).toBe(300_000)
   expect(dump.toolChainTimeout).toBe(900_000)
   expect(dump.args.filter(arg => arg.startsWith('--enable-features='))).toEqual(['--enable-features=OverlayScrollbar,WebMCP'])
   const help = await cli('--help')
   expect(help.stdout).toContain('--tool-calls')
+  expect(help.stdout).toContain('--tool-calls-required')
+  expect(help.stdout).toContain('--tool-calls-always')
   expect(help.stdout).toContain('--tool-call-timeout')
   expect(help.stdout).toContain('--tool-chain-timeout')
+})
+const dump = (...args: Array<string>) => cli('--dump', '--executable-file', Bun.argv[0], ...args)
+test('tool policy switches accept explicit booleans and require a managed, nonempty queue', async () => {
+  for (const [always, required] of [[true, false], [false, true]]) {
+    const result = await dump('--background', '--tool-calls', "[{name:'test'}]", always ? '--tool-calls-always' : '--tool-calls-always=false', required ? '--tool-calls-required' : '--tool-calls-required=false')
+    expect(result.code).toBe(0)
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      toolCallsAlways: always,
+      toolCallsRequired: required,
+    })
+  }
+  for (const flag of ['--tool-calls-required', '--no-tool-calls-required', '--tool-calls-always', '--tool-calls-always=false']) {
+    for (const args of [[], ['--tool-calls', '[]'], ['--detached', '--tool-calls', "[{name:'test'}]"]]) {
+      const result = await dump(flag, ...args)
+      expect(result.code).not.toBe(0)
+      expect(result.stderr).toContain('--tool-calls')
+      expect(result.stdout).toBe('')
+    }
+  }
 })
 test('tool timeout overrides reach the background plan and require tool calls', async () => {
   const result = await cli('--dump', '--executable-file', Bun.argv[0], '--background', '--tool-calls', "[{name:'test'}]", '--tool-call-timeout', '0', '--tool-chain-timeout', '1500')

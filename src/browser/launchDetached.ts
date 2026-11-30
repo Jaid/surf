@@ -1,12 +1,14 @@
+import type {ToolCallOptions} from '../webmcp/toolCalls.ts'
 import type {LaunchOptions, ResolvedLaunchOptions} from './options.ts'
 
 import fs from 'fs-extra'
 
 import {spawnDetached} from '../process/spawnDetached.ts'
+import {hasToolCallOverrides} from '../webmcp/toolCalls.ts'
 import {performanceArguments, resolveOptions} from './options.ts'
 import {resolveExecutable} from './resolveExecutable.ts'
 
-export type DetachedLaunchOptions = Omit<LaunchOptions, 'betterIcon' | 'cacheFolder' | 'timeout' | 'toolCalls' | 'toolCallTimeout' | 'toolChainTimeout'>
+export type DetachedLaunchOptions = Omit<LaunchOptions, keyof ToolCallOptions | 'betterIcon' | 'cacheFolder' | 'timeout'>
 
 export const resolveDetachedOptions = (input: DetachedLaunchOptions = {}) => {
   // Also reject incompatible options from JavaScript callers rather than ignoring them.
@@ -24,8 +26,8 @@ export const resolveDetachedOptions = (input: DetachedLaunchOptions = {}) => {
     throw new Error('Detached launches do not support --better-icon. Use a managed session instead.')
   }
   const resolved = resolveOptions(input)
-  if (resolved.toolCalls.length || options.toolCallTimeout !== undefined || options.toolChainTimeout !== undefined) {
-    throw new Error('--tool-calls and its timeouts require a managed session, since detached launches have no connection to the page.')
+  if (resolved.toolCalls.length || hasToolCallOverrides(options)) {
+    throw new Error('--tool-calls and its options require a managed session, since detached launches have no connection to the page.')
   }
   return resolved
 }

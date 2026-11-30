@@ -1,9 +1,12 @@
 import {expect, test} from 'bun:test'
+import {tmpdir} from 'node:os'
 
-import {join} from 'forward-slash-path'
+import {dirname, join} from 'forward-slash-path'
 import fs from 'fs-extra'
+import puppeteer from 'puppeteer-core'
 
 import {BrowserSession} from '../src/browser/BrowserSession.ts'
+import {launchBackground} from '../src/browser/launchBackground.ts'
 
 const executableFile = Bun.env.SURF_TEST_BROWSER
 const integration = test.skipIf(!executableFile)
@@ -58,8 +61,8 @@ integration('closing the session cancels an outstanding invocation without waiti
   await session.close()
   expect(await session.toolCallResults).toEqual([])
 }, 30_000)
-const failedQueue = async (url: string, name: string, ...flags: Array<string>) => {
-  const child = Bun.spawn([process.execPath, join(import.meta.dir, '../src/main.ts'), url, '--executable-file', executableFile!, '--tool-calls', JSON.stringify([{name}, {name: 'never'}]), ...flags, '--', '--headless=new'], {
+const failedQueue = async (url: string, names: Array<string>, ...flags: Array<string>) => {
+  const child = Bun.spawn([process.execPath, join(import.meta.dir, '../src/main.ts'), url, '--executable-file', executableFile!, '--tool-calls', JSON.stringify(names.map(name => ({name}))), ...flags, '--', '--headless=new'], {
     stdout: 'pipe',
     stderr: 'pipe',
     timeout: 25_000,
@@ -75,14 +78,88 @@ const failedQueue = async (url: string, name: string, ...flags: Array<string>) =
 }
 integration('a thrown tool error stops the CLI queue, reports the failure and cleans up the browser', async () => {
   using server = toolPage('register("fail", () => { throw new Error("deliberate tool error") })')
-  const stderr = await failedQueue(server.url.href, 'fail')
+  const stderr = await failedQueue(server.url.href, ['fail', 'never'])
   expect(stderr).toContain('WebMCP tool "fail": Error')
   expect(stderr).toContain('deliberate tool error')
 }, 30_000)
 integration('the CLI times out a hung WebMCP invocation, skips the next call and cleans up the browser', async () => {
   using server = toolPage('register("hang", () => new Promise(() => {}))')
-  const stderr = await failedQueue(server.url.href, 'hang', '--tool-call-timeout', '200')
+  const stderr = await failedQueue(server.url.href, ['hang', 'never'], '--tool-call-timeout', '200')
   expect(stderr).toContain('WebMCP tool "hang" timed out after 200 ms')
+}, 30_000)
+integration('a required failure on a replay still fails the foreground CLI after a successful initial chain', async () => {
+  using server = toolPage(`register('check', () => {
+    if (sessionStorage.checked) throw new Error('failed on reload')
+    sessionStorage.checked = 'yes'
+    setTimeout(() => location.reload(), 100)
+    return {first: true}
+  })`)
+  const stderr = await failedQueue(server.url.href, ['check'], '--tool-calls-always', '--tool-calls-required')
+  expect(stderr).toContain('"output":{"first":true}')
+  expect(stderr).toContain('failed on reload')
+}, 30_000)
+integration('a reload interrupts a hung invocation and later passes settle independently of the destroyed document', async () => {
+  using server = toolPage(`
+    register('start', () => ({pass: sessionStorage.pass = Number(sessionStorage.pass ?? 0) + 1}))
+    register('work', () => {
+      if (sessionStorage.pass === '3') return {done: true}
+      document.title = 'working'
+      return new Promise(() => {})
+    })
+  `)
+  await using session = await BrowserSession.launch({
+    url: server.url.href,
+    executableFile,
+    args: ['--headless=new'],
+    toolCalls: [{name: 'start'}, {name: 'work'}],
+    toolCallsAlways: true,
+  })
+  const [page] = await session.browser.pages()
+  for (const pass of [1, 2]) {
+    await page.waitForFunction('document.title === "working"')
+    const superseded = session.toolCallResults
+    await page.reload()
+    expect(await superseded).toEqual([{pass}])
+  }
+  expect(await session.toolCallResults).toEqual([{pass: 3}, {done: true}])
+  await session.close()
+  expect(await session.outcome).toBe(0)
+}, 30_000)
+integration('reload replay distinguishes a hard reload from ordinary navigation, iframe reloads and same-document history', async () => {
+  using server = toolPage('register("count", () => ({count: sessionStorage.count = Number(sessionStorage.count ?? 0) + 1}))')
+  for (const toolCallsAlways of [false, true]) {
+    await using session = await BrowserSession.launch({
+      executableFile,
+      url: server.url.href,
+      args: ['--headless=new'],
+      toolCalls: [{name: 'count'}],
+      toolCallsAlways,
+    })
+    const [page] = await session.browser.pages()
+    const initial = session.toolCallResults
+    expect(await initial).toEqual([{count: 1}])
+    await page.goto(`${server.url.href}other`)
+    await page.evaluate(`new Promise(resolve => {
+      const child = document.createElement('iframe')
+      child.onload = () => { child.onload = () => resolve(); child.contentWindow.location.reload() }
+      child.src = '/iframe'
+      document.body.append(child)
+    })`)
+    await page.evaluate('history.pushState({}, "", "?state"); location.hash = "section"')
+    expect(session.toolCallResults).toBe(initial)
+    const cdp = await page.createCDPSession()
+    try {
+      await Promise.all([page.waitForNavigation(), cdp.send('Page.reload', {ignoreCache: true})])
+      expect(await session.toolCallResults).toEqual([{count: toolCallsAlways ? 2 : 1}])
+      // PerformanceNavigationTiming.type is still "reload" during this fragment change; it is not a new document.
+      const afterReload = session.toolCallResults
+      await page.evaluate('location.hash = "after-reload"')
+      expect(session.toolCallResults).toBe(afterReload)
+      expect(await page.evaluate('sessionStorage.count')).toBe(toolCallsAlways ? '2' : '1')
+    } finally {
+      await cdp.detach()
+    }
+  }
 }, 30_000)
 integration('a chain deadline can expire during initial navigation, before any page script runs', async () => {
   const release = Promise.withResolvers<void>()
@@ -111,3 +188,57 @@ integration('a chain deadline can expire during initial navigation, before any p
     release.resolve()
   }
 }, 30_000)
+const waitForLog = async (file: string, text: string) => {
+  const deadline = Date.now() + 10_000
+  let content = ''
+  while (Date.now() < deadline) {
+    const log = Bun.file(file) // A BunFile caches the observed size, but the worker keeps appending.
+    if (await log.exists()) {
+      content = await log.text()
+      if (content.includes(text)) {
+        return content
+      }
+    }
+    await Bun.sleep(50)
+  }
+  throw new Error(`Missing ${JSON.stringify(text)} in ${file}:\n${content}`)
+}
+integration('an optional failure is logged without stopping the background worker, and a reload retries the chain from the beginning', async () => {
+  using server = toolPage(`
+    register('setup', () => {
+      if (!sessionStorage.tried) {
+        sessionStorage.tried = 'once'
+        throw new Error('optional setup failed')
+      }
+      return {retried: true}
+    })
+    register('finish', () => ({done: true}))
+  `)
+  const cacheFolder = await fs.mkdtemp(join(tmpdir(), 'surf-optional-tools-'))
+  try {
+    const info = await launchBackground({
+      url: server.url.href,
+      executableFile,
+      cacheFolder,
+      args: ['--headless=new'],
+      toolCalls: [{name: 'setup'}, {name: 'finish'}],
+      toolCallsRequired: false,
+      toolCallsAlways: true,
+    })
+    try {
+      await using browser = await puppeteer.connect({browserWSEndpoint: info.webSocketDebuggerUrl})
+      expect(await waitForLog(info.logFile, 'optional setup failed')).not.toContain('"finish"')
+      const [page] = await browser.pages()
+      await page.reload()
+      const log = await waitForLog(info.logFile, '"done":true')
+      expect(log).toContain('"retried":true')
+      expect(log).not.toContain('Session finished.')
+    } finally {
+      await Bun.write(join(dirname(info.logFile), 'stop'), '')
+      await waitForLog(info.logFile, 'Session finished.')
+    }
+    expect(await fs.pathExists(info.userDataDir)).toBe(false)
+  } finally {
+    await fs.remove(cacheFolder)
+  }
+}, 45_000)

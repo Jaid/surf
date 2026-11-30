@@ -1,11 +1,11 @@
 import type {PrintLogCategory} from '../log/categories.ts'
-import type {ToolCall} from '../webmcp/toolCalls.ts'
+import type {ToolCallOptions} from '../webmcp/toolCalls.ts'
 
 import {defaultCacheFolder, resolvePath} from '../lib/paths.ts'
 import {resolvePrintLog} from '../log/categories.ts'
-import {defaultToolCallTimeout, defaultToolChainTimeout, enableWebMcp, resolveToolCalls} from '../webmcp/toolCalls.ts'
+import {enableWebMcp, resolveToolCalls, toolCallDefaults} from '../webmcp/toolCalls.ts'
 
-export type LaunchOptions = {
+export type LaunchOptions = ToolCallOptions & {
   app?: boolean
   args?: Array<string>
   betterIcon?: boolean
@@ -19,9 +19,6 @@ export type LaunchOptions = {
   printLog?: ReadonlyArray<PrintLogCategory>
   profile?: string
   timeout?: number
-  toolCalls?: ReadonlyArray<ToolCall> | string
-  toolCallTimeout?: number
-  toolChainTimeout?: number
   url?: string
   userDataDir?: string
 }
@@ -88,8 +85,10 @@ export const resolveOptions = (options: LaunchOptions = {}) => {
     ...options,
     printLog: resolvePrintLog(options.printLog),
     toolCalls,
-    toolCallTimeout: integer(options.toolCallTimeout ?? defaultToolCallTimeout, 'tool-call-timeout', 0, 2_147_483_647),
-    toolChainTimeout: integer(options.toolChainTimeout ?? defaultToolChainTimeout, 'tool-chain-timeout', 0, 2_147_483_647),
+    toolCallsAlways: options.toolCallsAlways ?? toolCallDefaults.toolCallsAlways,
+    toolCallsRequired: options.toolCallsRequired ?? toolCallDefaults.toolCallsRequired,
+    toolCallTimeout: integer(options.toolCallTimeout ?? toolCallDefaults.toolCallTimeout, 'tool-call-timeout', 0, 2_147_483_647),
+    toolChainTimeout: integer(options.toolChainTimeout ?? toolCallDefaults.toolChainTimeout, 'tool-chain-timeout', 0, 2_147_483_647),
     grant: resolveGrant(options.grant, url),
     url,
     profile,

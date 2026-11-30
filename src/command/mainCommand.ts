@@ -1,12 +1,14 @@
 import {defineCommand} from '@clerc/core'
 
-import {defaultToolCallTimeout, defaultToolChainTimeout} from '../webmcp/toolCalls.ts'
+import {toolCallDefaults} from '../webmcp/toolCalls.ts'
 import {printLogFlag} from './printLogFlag.ts'
 import {traceControlFlags} from './traceControlFlags.ts'
 import {tracePresetFlag} from './tracePresetFlag.ts'
 
 // Clerc passes an empty string for a missing value. Only an explicit zero should disable a deadline.
 const milliseconds = (value: string) => (value.trim() ? Number(value) : Number.NaN)
+// Defer these defaults to resolveOptions so an explicitly supplied switch can be validated even when false.
+const toolSwitchDefault = (effective: boolean) => Object.assign((): undefined => {}, {display: String(effective)})
 const mainCommand = defineCommand({
   name: '',
   description: 'Launch Chromium windows or managed browser sessions',
@@ -74,13 +76,23 @@ const mainCommand = defineCommand({
       type: String,
       description: 'Wait for and run WebMCP tools in order; JSON5 array of {name, args?}',
     },
+    toolCallsRequired: {
+      type: Boolean,
+      default: toolSwitchDefault(toolCallDefaults.toolCallsRequired),
+      description: 'Fail the run if a WebMCP chain fails; use --tool-calls-required=false to keep the browser open',
+    },
+    toolCallsAlways: {
+      type: Boolean,
+      default: toolSwitchDefault(toolCallDefaults.toolCallsAlways),
+      description: 'Repeat the WebMCP chain on each full reload of the launch tab',
+    },
     toolCallTimeout: {
       type: milliseconds,
-      description: `Execution timeout per WebMCP invocation in milliseconds (default ${defaultToolCallTimeout}; 0 disables)`,
+      description: `Execution timeout per WebMCP invocation in milliseconds (default ${toolCallDefaults.toolCallTimeout}; 0 disables)`,
     },
     toolChainTimeout: {
       type: milliseconds,
-      description: `Timeout for all WebMCP waits and calls from page discovery in milliseconds (default ${defaultToolChainTimeout}; 0 disables)`,
+      description: `Timeout for each WebMCP chain from page discovery or reload in milliseconds (default ${toolCallDefaults.toolChainTimeout}; 0 disables)`,
     },
     betterIcon: {
       type: Boolean,

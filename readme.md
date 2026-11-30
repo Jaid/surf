@@ -130,18 +130,27 @@ surf localhost:5173 --tool-calls "[{name: 'setTheme', args: {theme: 'dark'}}, {n
 
 Surf looks for the **next** tool immediately, then once per second. After 60 unsuccessful checks for that tool, it checks once per minute until the tool appears or the chain times out. It waits for the invocation to return before looking for the next name, so a tool can register another tool and names can be repeated. Only the launch tab’s main frame is searched, including across navigation in that tab – not iframes or other tabs.
 
+- `--tool-calls-required` defaults to **true**. A failed invocation or timeout stops the chain and makes the foreground process or background worker exit with code `1`. With `--tool-calls-required=false`, Surf still logs the error and skips the remaining calls in that chain, but keeps the browser and any trace running. This does not suppress browser startup or configuration errors.
+- `--tool-calls-always` defaults to **false** (run once). Enable it to start over at the first call on every committed full reload of the launch tab, including a hard refresh or `location.reload()`. If a chain is still waiting or executing, Surf cancels it before starting a fresh chain with fresh timeouts. Ordinary navigation, iframe reloads and same-document changes such as `history.pushState()` do not trigger a replay. A tool that unconditionally reloads the tab will keep triggering new chains.
+
+For example, to reapply a tool on reload without closing the browser if it fails:
+
+```powershell
+surf localhost:5173 --background --tool-calls "[{name: 'setTheme', args: {theme: 'dark'}}]" --tool-calls-always --tool-calls-required=false
+```
+
 | Timeout flag (milliseconds) | Default | When it runs |
 | --- | --- | --- |
 | `--tool-call-timeout` | `300000` (5 minutes) | Starts when Surf invokes a tool, not while looking for it. Each call gets a fresh budget. |
-| `--tool-chain-timeout` | `900000` (15 minutes) | Starts when Surf finds the launch page target, before navigation or the first tool lookup. Covers all discovery waits and executions without resetting between calls. |
+| `--tool-chain-timeout` | `900000` (15 minutes) | Starts when Surf finds the launch page target, or when a reload commits for a replay. Covers all discovery waits and executions without resetting between calls. |
 
 The first deadline to expire stops the queue with an error, requests cancellation of any active invocation and skips the remaining calls. Set either flag to `0` to disable just that deadline, or both to `0` to wait indefinitely. Neither replaces the separate browser startup and CDP command `--timeout`.
 
 A nonempty queue enables Chromium’s `WebMCP` feature. Use a compatible browser (Chrome 151+) and a secure context such as HTTPS or localhost. `--dump` shows the parsed calls without running them.
 
-Startup and tracing don’t wait for the queue. Results go to stderr, or to the session log with `--background`; `--detached` cannot make tool calls. Completing the queue leaves the browser open. A failed invocation stops the queue without retrying and the foreground process (or background worker) exits with an error. Closing the page or session cancels outstanding work.
+Startup and tracing don’t wait for tool execution. Results and errors go to stderr, or to the session log with `--background`. A background launcher that already returned cannot report a later worker failure via its own exit code. `--detached` cannot make tool calls. Completing the chain leaves the browser open. Closing the page or session cancels outstanding work and stops watching for reloads.
 
-Library launches accept `toolCalls: [{name: 'refresh'}]`, `toolCallTimeout` and `toolChainTimeout` (milliseconds). `await session.toolCallResults` returns the outputs in order, rejects on failure or timeout, or returns just the completed outputs if the page or session was closed early. If the chain expires during initial navigation, the launch itself rejects.
+Library launches accept `toolCalls`, `toolCallsRequired`, `toolCallsAlways`, `toolCallTimeout` and `toolChainTimeout`. `session.toolCallResults` is the promise for the latest chain at the time you read it. It returns that chain’s outputs in order, rejects on failure even if the chain is optional or returns the completed prefix if a reload or close interrupted it. `session.outcome` reports the browser exit code or `1` on a required failure; `session.exited` still waits for the browser process itself. If a required chain times out during initial navigation, the launch itself rejects.
 
 ## tracing
 

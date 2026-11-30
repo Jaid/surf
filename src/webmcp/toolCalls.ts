@@ -3,8 +3,16 @@ export type ToolCall = {
   name: string
 }
 
-export const defaultToolCallTimeout = 300_000
-export const defaultToolChainTimeout = 900_000
+export const toolCallDefaults = {
+  toolCallsAlways: false,
+  toolCallsRequired: true,
+  toolCallTimeout: 300_000,
+  toolChainTimeout: 900_000,
+}
+export type ToolCallOptions = Partial<typeof toolCallDefaults> & {
+  toolCalls?: ReadonlyArray<ToolCall> | string
+}
+export const hasToolCallOverrides = (options: ToolCallOptions) => options.toolCallsAlways !== undefined || options.toolCallsRequired !== undefined || options.toolCallTimeout !== undefined || options.toolChainTimeout !== undefined
 
 const hasWebMcp = (features: string) => features.split(',').some(feature => /^\*?WebMCP(?:[:<]|$)/.test(feature.trim()))
 const switchIndex = (args: Array<string>, name: string) => args.findLastIndex(arg => arg === name || arg.startsWith(`${name}=`))
