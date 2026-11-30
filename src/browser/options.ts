@@ -3,7 +3,7 @@ import type {ToolCall} from '../webmcp/toolCalls.ts'
 
 import {defaultCacheFolder, resolvePath} from '../lib/paths.ts'
 import {resolvePrintLog} from '../log/categories.ts'
-import {enableWebMcp, resolveToolCalls} from '../webmcp/toolCalls.ts'
+import {defaultToolCallTimeout, defaultToolChainTimeout, enableWebMcp, resolveToolCalls} from '../webmcp/toolCalls.ts'
 
 export type LaunchOptions = {
   app?: boolean
@@ -20,6 +20,8 @@ export type LaunchOptions = {
   profile?: string
   timeout?: number
   toolCalls?: ReadonlyArray<ToolCall> | string
+  toolCallTimeout?: number
+  toolChainTimeout?: number
   url?: string
   userDataDir?: string
 }
@@ -86,6 +88,8 @@ export const resolveOptions = (options: LaunchOptions = {}) => {
     ...options,
     printLog: resolvePrintLog(options.printLog),
     toolCalls,
+    toolCallTimeout: integer(options.toolCallTimeout ?? defaultToolCallTimeout, 'tool-call-timeout', 0, 2_147_483_647),
+    toolChainTimeout: integer(options.toolChainTimeout ?? defaultToolChainTimeout, 'tool-chain-timeout', 0, 2_147_483_647),
     grant: resolveGrant(options.grant, url),
     url,
     profile,

@@ -128,13 +128,20 @@ Pass `--tool-calls` a single JSON5 array to call tools exposed by the launch pag
 surf localhost:5173 --tool-calls "[{name: 'setTheme', args: {theme: 'dark'}}, {name: 'refresh'}]"
 ```
 
-Surf looks for the **next** tool immediately, then once per second. After 60 unsuccessful checks for that tool, it checks once per minute with no deadline. It waits for the invocation to return before looking for the next name, so a tool can register another tool and names can be repeated. Only the launch tab’s main frame is searched, including across navigation in that tab – not iframes or other tabs.
+Surf looks for the **next** tool immediately, then once per second. After 60 unsuccessful checks for that tool, it checks once per minute until the tool appears or the chain times out. It waits for the invocation to return before looking for the next name, so a tool can register another tool and names can be repeated. Only the launch tab’s main frame is searched, including across navigation in that tab – not iframes or other tabs.
+
+| Timeout flag (milliseconds) | Default | When it runs |
+| --- | --- | --- |
+| `--tool-call-timeout` | `300000` (5 minutes) | Starts when Surf invokes a tool, not while looking for it. Each call gets a fresh budget. |
+| `--tool-chain-timeout` | `900000` (15 minutes) | Starts when Surf finds the launch page target, before navigation or the first tool lookup. Covers all discovery waits and executions without resetting between calls. |
+
+The first deadline to expire stops the queue with an error, requests cancellation of any active invocation and skips the remaining calls. Set either flag to `0` to disable just that deadline, or both to `0` to wait indefinitely. Neither replaces the separate browser startup and CDP command `--timeout`.
 
 A nonempty queue enables Chromium’s `WebMCP` feature. Use a compatible browser (Chrome 151+) and a secure context such as HTTPS or localhost. `--dump` shows the parsed calls without running them.
 
 Startup and tracing don’t wait for the queue. Results go to stderr, or to the session log with `--background`; `--detached` cannot make tool calls. Completing the queue leaves the browser open. A failed invocation stops the queue without retrying and the foreground process (or background worker) exits with an error. Closing the page or session cancels outstanding work.
 
-Library launches accept `toolCalls: [{name: 'refresh'}]`. `await session.toolCallResults` returns the outputs in order, rejects on failure or returns just the completed outputs if the page or session was closed early.
+Library launches accept `toolCalls: [{name: 'refresh'}]`, `toolCallTimeout` and `toolChainTimeout` (milliseconds). `await session.toolCallResults` returns the outputs in order, rejects on failure or timeout, or returns just the completed outputs if the page or session was closed early. If the chain expires during initial navigation, the launch itself rejects.
 
 ## tracing
 

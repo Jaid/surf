@@ -1,4 +1,5 @@
 import type {IconOverride} from '../icon/IconOverride.ts'
+import type {ToolCallQueue} from '../webmcp/ToolCallQueue.ts'
 import type {LaunchOptions, ResolvedLaunchOptions} from './options.ts'
 import type {Browser} from 'puppeteer-core'
 
@@ -7,7 +8,6 @@ import fs from 'fs-extra'
 import puppeteer from 'puppeteer-core'
 
 import {BrowserLog} from '../log/BrowserLog.ts'
-import {ToolCallQueue} from '../webmcp/ToolCallQueue.ts'
 import {navigateInitialPage} from './navigateInitialPage.ts'
 import {browserArguments, defersNavigation, resolveOptions} from './options.ts'
 import {resolveExecutable} from './resolveExecutable.ts'
@@ -54,10 +54,7 @@ export class BrowserSession {
         session.log = log
       }
       if (defersNavigation(options)) {
-        const page = await navigateInitialPage(browser, options.url, options.toolCalls.length > 0)
-        if (page) {
-          session.toolQueue = new ToolCallQueue(page, options.toolCalls)
-        }
+        session.toolQueue = await navigateInitialPage(browser, options)
       }
       if (options.betterIcon) {
         try {
@@ -74,6 +71,10 @@ export class BrowserSession {
         await browser?.close()
       } finally {
         await userData.dispose()
+      }
+      // The process already launched: report the actual setup failure (e.g. a chain timeout during navigation), not a profile conflict.
+      if (browser) {
+        throw error
       }
       throw new Error(`Browser launch failed. The user data directory must not already be in use; Chrome also requires a non-default data directory for remote debugging.\n${String(error)}`, {cause: error})
     }
@@ -115,7 +116,7 @@ export class BrowserSession {
     }
   }
 
-  /** Tool outputs in call order, or the completed prefix if the page/session was closed. A failed invocation rejects. */
+  /** Tool outputs in call order, or the completed prefix if the page/session was closed. Failed invocations and timeouts reject. */
   get toolCallResults(): Promise<Array<unknown>> {
     return this.toolQueue?.results ?? Promise.resolve([])
   }

@@ -1,9 +1,12 @@
 import {defineCommand} from '@clerc/core'
 
+import {defaultToolCallTimeout, defaultToolChainTimeout} from '../webmcp/toolCalls.ts'
 import {printLogFlag} from './printLogFlag.ts'
 import {traceControlFlags} from './traceControlFlags.ts'
 import {tracePresetFlag} from './tracePresetFlag.ts'
 
+// Clerc passes an empty string for a missing value. Only an explicit zero should disable a deadline.
+const milliseconds = (value: string) => (value.trim() ? Number(value) : Number.NaN)
 const mainCommand = defineCommand({
   name: '',
   description: 'Launch Chromium windows or managed browser sessions',
@@ -70,6 +73,14 @@ const mainCommand = defineCommand({
     toolCalls: {
       type: String,
       description: 'Wait for and run WebMCP tools in order; JSON5 array of {name, args?}',
+    },
+    toolCallTimeout: {
+      type: milliseconds,
+      description: `Execution timeout per WebMCP invocation in milliseconds (default ${defaultToolCallTimeout}; 0 disables)`,
+    },
+    toolChainTimeout: {
+      type: milliseconds,
+      description: `Timeout for all WebMCP waits and calls from page discovery in milliseconds (default ${defaultToolChainTimeout}; 0 disables)`,
     },
     betterIcon: {
       type: Boolean,

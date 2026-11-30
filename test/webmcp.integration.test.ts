@@ -58,9 +58,8 @@ integration('closing the session cancels an outstanding invocation without waiti
   await session.close()
   expect(await session.toolCallResults).toEqual([])
 }, 30_000)
-integration('a thrown tool error stops the CLI queue, reports the failure and cleans up the browser', async () => {
-  using server = toolPage('register("fail", () => { throw new Error("deliberate tool error") })')
-  const child = Bun.spawn([process.execPath, join(import.meta.dir, '../src/main.ts'), server.url.href, '--executable-file', executableFile!, '--tool-calls', "[{name:'fail'}, {name:'never'}]", '--', '--headless=new'], {
+const failedQueue = async (url: string, name: string, ...flags: Array<string>) => {
+  const child = Bun.spawn([process.execPath, join(import.meta.dir, '../src/main.ts'), url, '--executable-file', executableFile!, '--tool-calls', JSON.stringify([{name}, {name: 'never'}]), ...flags, '--', '--headless=new'], {
     stdout: 'pipe',
     stderr: 'pipe',
     timeout: 25_000,
@@ -69,9 +68,46 @@ integration('a thrown tool error stops the CLI queue, reports the failure and cl
   const errors = new Response(child.stderr)
   const [code, stdout, stderr] = await Promise.all([child.exited, output.text(), errors.text()])
   expect(code).toBe(1)
-  expect(stderr).toContain('WebMCP tool "fail": Error')
-  expect(stderr).toContain('deliberate tool error')
   expect(stderr).not.toContain('"never"')
   const {userDataDir} = JSON.parse(stdout) as {userDataDir: string}
   expect(await fs.pathExists(userDataDir)).toBe(false)
+  return stderr
+}
+integration('a thrown tool error stops the CLI queue, reports the failure and cleans up the browser', async () => {
+  using server = toolPage('register("fail", () => { throw new Error("deliberate tool error") })')
+  const stderr = await failedQueue(server.url.href, 'fail')
+  expect(stderr).toContain('WebMCP tool "fail": Error')
+  expect(stderr).toContain('deliberate tool error')
+}, 30_000)
+integration('the CLI times out a hung WebMCP invocation, skips the next call and cleans up the browser', async () => {
+  using server = toolPage('register("hang", () => new Promise(() => {}))')
+  const stderr = await failedQueue(server.url.href, 'hang', '--tool-call-timeout', '200')
+  expect(stderr).toContain('WebMCP tool "hang" timed out after 200 ms')
+}, 30_000)
+integration('a chain deadline can expire during initial navigation, before any page script runs', async () => {
+  const release = Promise.withResolvers<void>()
+  using server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: async () => {
+      await release.promise
+      return new Response('<title>too late</title>')
+    },
+  })
+  try {
+    const launch = BrowserSession.launch({
+      executableFile,
+      url: server.url.href,
+      args: ['--headless=new'],
+      timeout: 8000,
+      toolCalls: [{name: 'missing'}],
+      toolChainTimeout: 1000,
+    })
+    await expect(launch.then(session => session.close())).rejects.toMatchObject({
+      name: 'TimeoutError',
+      message: 'WebMCP tool chain timed out after 1000 ms (--tool-chain-timeout).',
+    })
+  } finally {
+    release.resolve()
+  }
 }, 30_000)

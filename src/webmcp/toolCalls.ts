@@ -3,6 +3,9 @@ export type ToolCall = {
   name: string
 }
 
+export const defaultToolCallTimeout = 300_000
+export const defaultToolChainTimeout = 900_000
+
 const hasWebMcp = (features: string) => features.split(',').some(feature => /^\*?WebMCP(?:[:<]|$)/.test(feature.trim()))
 const switchIndex = (args: Array<string>, name: string) => args.findLastIndex(arg => arg === name || arg.startsWith(`${name}=`))
 

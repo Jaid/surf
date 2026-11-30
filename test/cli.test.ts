@@ -280,6 +280,8 @@ test('tool-calls accepts a single JSON5 argument and preserves call order in the
     args: Array<string>
     navigateTo: string
     toolCalls: Array<unknown>
+    toolCallTimeout: number
+    toolChainTimeout: number
   }
   expect(dump.toolCalls).toEqual([{
     name: 'paint',
@@ -290,9 +292,31 @@ test('tool-calls accepts a single JSON5 argument and preserves call order in the
   }, {name: 'paint'}])
   expect(dump.args).toContain('--app=data:,')
   expect(dump.navigateTo).toBe('http://localhost:5173/')
+  expect(dump.toolCallTimeout).toBe(300_000)
+  expect(dump.toolChainTimeout).toBe(900_000)
   expect(dump.args.filter(arg => arg.startsWith('--enable-features='))).toEqual(['--enable-features=OverlayScrollbar,WebMCP'])
   const help = await cli('--help')
   expect(help.stdout).toContain('--tool-calls')
+  expect(help.stdout).toContain('--tool-call-timeout')
+  expect(help.stdout).toContain('--tool-chain-timeout')
+})
+test('tool timeout overrides reach the background plan and require tool calls', async () => {
+  const result = await cli('--dump', '--executable-file', Bun.argv[0], '--background', '--tool-calls', "[{name:'test'}]", '--tool-call-timeout', '0', '--tool-chain-timeout', '1500')
+  expect(result.code).toBe(0)
+  expect(JSON.parse(result.stdout)).toMatchObject({
+    toolCallTimeout: 0,
+    toolChainTimeout: 1500,
+  })
+  for (const flag of ['--tool-call-timeout', '--tool-chain-timeout']) {
+    const missing = await cli('--dump', '--executable-file', Bun.argv[0], flag, '100')
+    expect(missing.code).not.toBe(0)
+    expect(missing.stderr).toContain('--tool-calls')
+    for (const value of [[], ['-1']]) {
+      const invalid = await cli('--dump', '--executable-file', Bun.argv[0], '--tool-calls', "[{name:'test'}]", flag, ...value)
+      expect(invalid.code).not.toBe(0)
+      expect(invalid.stderr).toContain(flag.slice(2))
+    }
+  }
 })
 test('invalid tool-calls and detached tool execution fail before launch', async () => {
   for (const args of [[], ['not JSON5'], ['{}'], ["[{name:'test', args: []}]"], ["[{name:'test'}]", '--detached']]) {

@@ -57,6 +57,9 @@ export const run: CommandHandler<typeof mainCommand> = async context => {
     args: parameters.browserArguments,
   }
   const options = flags.detached ? resolveDetachedOptions(input) : resolveOptions(input)
+  if (!options.toolCalls.length && (flags.toolCallTimeout !== undefined || flags.toolChainTimeout !== undefined)) {
+    throw new Error('--tool-call-timeout and --tool-chain-timeout require a nonempty --tool-calls array.')
+  }
   if (flags.dump) {
     const executable = await resolveExecutable(options.executableFile)
     console.log(JSON.stringify({
@@ -72,6 +75,8 @@ export const run: CommandHandler<typeof mainCommand> = async context => {
       printLog: options.printLog,
       grant: options.grant,
       toolCalls: options.toolCalls,
+      toolCallTimeout: options.toolCalls.length ? options.toolCallTimeout : undefined,
+      toolChainTimeout: options.toolCalls.length ? options.toolChainTimeout : undefined,
       downloadFolder: options.downloadFolder,
       navigateTo: defersNavigation(options) ? options.url : undefined,
       trace: traceOutput,

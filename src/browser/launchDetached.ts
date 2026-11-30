@@ -6,7 +6,7 @@ import {spawnDetached} from '../process/spawnDetached.ts'
 import {performanceArguments, resolveOptions} from './options.ts'
 import {resolveExecutable} from './resolveExecutable.ts'
 
-export type DetachedLaunchOptions = Omit<LaunchOptions, 'betterIcon' | 'cacheFolder' | 'timeout' | 'toolCalls'>
+export type DetachedLaunchOptions = Omit<LaunchOptions, 'betterIcon' | 'cacheFolder' | 'timeout' | 'toolCalls' | 'toolCallTimeout' | 'toolChainTimeout'>
 
 export const resolveDetachedOptions = (input: DetachedLaunchOptions = {}) => {
   // Also reject incompatible options from JavaScript callers rather than ignoring them.
@@ -24,8 +24,8 @@ export const resolveDetachedOptions = (input: DetachedLaunchOptions = {}) => {
     throw new Error('Detached launches do not support --better-icon. Use a managed session instead.')
   }
   const resolved = resolveOptions(input)
-  if (resolved.toolCalls.length) {
-    throw new Error('--tool-calls requires a managed session, since detached launches have no connection to the page.')
+  if (resolved.toolCalls.length || options.toolCallTimeout !== undefined || options.toolChainTimeout !== undefined) {
+    throw new Error('--tool-calls and its timeouts require a managed session, since detached launches have no connection to the page.')
   }
   return resolved
 }
