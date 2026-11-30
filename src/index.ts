@@ -25,3 +25,4 @@ export type {TraceOptions} from './trace/TraceRecorder.ts'
 
 export type {TraceStartOptions} from './trace/waitForTraceStart.ts'
 export type {BrowserConsoleEvent, TraceSidecar} from './trace/writeTracePair.ts'
+export type {ToolCall} from './webmcp/toolCalls.ts'

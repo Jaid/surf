@@ -120,6 +120,22 @@ Files keep the names the page suggests; Chromium appends “ (1)” rather than 
 
 CDP grants full control over the session. Do not expose its port outside loopback or use it with a profile whose data you do not want local debugging clients to access.
 
+### Calling WebMCP tools
+
+Pass `--tool-calls` a single JSON5 array to call tools exposed by the launch page. Each entry has a `name` and an optional `args` object. Omitted arguments are sent as `{}`.
+
+```powershell
+surf localhost:5173 --tool-calls "[{name: 'setTheme', args: {theme: 'dark'}}, {name: 'refresh'}]"
+```
+
+Surf looks for the **next** tool immediately, then once per second. After 60 unsuccessful checks for that tool, it checks once per minute with no deadline. It waits for the invocation to return before looking for the next name, so a tool can register another tool and names can be repeated. Only the launch tab’s main frame is searched, including across navigation in that tab – not iframes or other tabs.
+
+A nonempty queue enables Chromium’s `WebMCP` feature. Use a compatible browser (Chrome 151+) and a secure context such as HTTPS or localhost. `--dump` shows the parsed calls without running them.
+
+Startup and tracing don’t wait for the queue. Results go to stderr, or to the session log with `--background`; `--detached` cannot make tool calls. Completing the queue leaves the browser open. A failed invocation stops the queue without retrying and the foreground process (or background worker) exits with an error. Closing the page or session cancels outstanding work.
+
+Library launches accept `toolCalls: [{name: 'refresh'}]`. `await session.toolCallResults` returns the outputs in order, rejects on failure or returns just the completed outputs if the page or session was closed early.
+
 ## tracing
 
 ### Launch and record together

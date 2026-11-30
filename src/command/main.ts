@@ -71,6 +71,7 @@ export const run: CommandHandler<typeof mainCommand> = async context => {
       betterIcon: options.betterIcon,
       printLog: options.printLog,
       grant: options.grant,
+      toolCalls: options.toolCalls,
       downloadFolder: options.downloadFolder,
       navigateTo: defersNavigation(options) ? options.url : undefined,
       trace: traceOutput,
@@ -103,6 +104,7 @@ export const run: CommandHandler<typeof mainCommand> = async context => {
   using _endListener = controls?.on('end', () => stop.stop(130))
   controls?.showEnd(true)
   console.log(JSON.stringify(session.info))
+  void session.toolCallResults.catch(() => stop.stop(1))
   if (stop.code !== undefined) {
     process.exitCode = stop.code
     return

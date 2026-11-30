@@ -7,6 +7,7 @@ import fs from 'fs-extra'
 import puppeteer from 'puppeteer-core'
 
 import {BrowserLog} from '../log/BrowserLog.ts'
+import {ToolCallQueue} from '../webmcp/ToolCallQueue.ts'
 import {navigateInitialPage} from './navigateInitialPage.ts'
 import {browserArguments, defersNavigation, resolveOptions} from './options.ts'
 import {resolveExecutable} from './resolveExecutable.ts'
@@ -53,7 +54,10 @@ export class BrowserSession {
         session.log = log
       }
       if (defersNavigation(options)) {
-        await navigateInitialPage(browser, options.url)
+        const page = await navigateInitialPage(browser, options.url, options.toolCalls.length > 0)
+        if (page) {
+          session.toolQueue = new ToolCallQueue(page, options.toolCalls)
+        }
       }
       if (options.betterIcon) {
         try {
@@ -80,6 +84,7 @@ export class BrowserSession {
   private closing?: Promise<void>
   private icon?: IconOverride
   private log?: BrowserLog
+  private toolQueue?: ToolCallQueue
 
   private constructor(
     readonly browser: Browser,
@@ -110,6 +115,11 @@ export class BrowserSession {
     }
   }
 
+  /** Tool outputs in call order, or the completed prefix if the page/session was closed. A failed invocation rejects. */
+  get toolCallResults(): Promise<Array<unknown>> {
+    return this.toolQueue?.results ?? Promise.resolve([])
+  }
+
   close() {
     this.closing ??= this.dispose()
     return this.closing
@@ -135,6 +145,7 @@ export class BrowserSession {
 
   private async dispose() {
     try {
+      this.toolQueue?.[Symbol.dispose]()
       // Before the log goes away, so it still prints what the pages send while closing.
       await this.closePages()
       await this.log?.[Symbol.asyncDispose]()

@@ -273,3 +273,32 @@ test('download folder resolves for a temporary profile without changing the navi
   const help = await cli('--help')
   expect(help.stdout).toContain('--download-folder')
 })
+test('tool-calls accepts a single JSON5 argument and preserves call order in the launch plan', async () => {
+  const result = await cli('localhost:5173', '--background', '--app', '--tool-calls', "[{name:'paint', args:{color:'dark blue', shades:[1, 0x10,],}}, /* again */ {name:'paint'},]", '--dump', '--executable-file', Bun.argv[0], '--', '--enable-features=OverlayScrollbar')
+  expect(result.code).toBe(0)
+  const dump = JSON.parse(result.stdout) as {
+    args: Array<string>
+    navigateTo: string
+    toolCalls: Array<unknown>
+  }
+  expect(dump.toolCalls).toEqual([{
+    name: 'paint',
+    args: {
+      color: 'dark blue',
+      shades: [1, 16],
+    },
+  }, {name: 'paint'}])
+  expect(dump.args).toContain('--app=data:,')
+  expect(dump.navigateTo).toBe('http://localhost:5173/')
+  expect(dump.args.filter(arg => arg.startsWith('--enable-features='))).toEqual(['--enable-features=OverlayScrollbar,WebMCP'])
+  const help = await cli('--help')
+  expect(help.stdout).toContain('--tool-calls')
+})
+test('invalid tool-calls and detached tool execution fail before launch', async () => {
+  for (const args of [[], ['not JSON5'], ['{}'], ["[{name:'test', args: []}]"], ["[{name:'test'}]", '--detached']]) {
+    const result = await cli('--dump', '--executable-file', Bun.argv[0], '--tool-calls', ...args)
+    expect(result.code).not.toBe(0)
+    expect(result.stderr).toContain('--tool-calls')
+    expect(result.stdout).toBe('')
+  }
+})

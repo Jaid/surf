@@ -67,6 +67,10 @@ const mainCommand = defineCommand({
       type: [String],
       description: 'Grant a permission like local-network to the URL’s origin before loading; repeat to combine',
     },
+    toolCalls: {
+      type: String,
+      description: 'Wait for and run WebMCP tools in order; JSON5 array of {name, args?}',
+    },
     betterIcon: {
       type: Boolean,
       default: false,

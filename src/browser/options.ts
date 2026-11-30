@@ -1,7 +1,9 @@
 import type {PrintLogCategory} from '../log/categories.ts'
+import type {ToolCall} from '../webmcp/toolCalls.ts'
 
 import {defaultCacheFolder, resolvePath} from '../lib/paths.ts'
 import {resolvePrintLog} from '../log/categories.ts'
+import {enableWebMcp, resolveToolCalls} from '../webmcp/toolCalls.ts'
 
 export type LaunchOptions = {
   app?: boolean
@@ -17,6 +19,7 @@ export type LaunchOptions = {
   printLog?: ReadonlyArray<PrintLogCategory>
   profile?: string
   timeout?: number
+  toolCalls?: ReadonlyArray<ToolCall> | string
   url?: string
   userDataDir?: string
 }
@@ -78,9 +81,11 @@ export const resolveOptions = (options: LaunchOptions = {}) => {
       throw new Error(`Unsupported browser argument ${JSON.stringify(arg)}. Use Surf options for lifecycle, profile, and window settings.`)
     }
   }
+  const toolCalls = resolveToolCalls(options.toolCalls)
   return {
     ...options,
     printLog: resolvePrintLog(options.printLog),
+    toolCalls,
     grant: resolveGrant(options.grant, url),
     url,
     profile,
@@ -90,7 +95,7 @@ export const resolveOptions = (options: LaunchOptions = {}) => {
     betterIcon: options.betterIcon ?? false,
     port: integer(options.port ?? 0, 'port', 0, 65_535),
     timeout: integer(options.timeout ?? 30_000, 'timeout', 1, 2_147_483_647),
-    args,
+    args: toolCalls.length ? enableWebMcp(args) : args,
     userDataDir: options.userDataDir === undefined ? undefined : resolvePath(options.userDataDir),
     downloadFolder: options.downloadFolder === undefined ? undefined : resolvePath(options.downloadFolder),
     cacheFolder: resolvePath(options.cacheFolder ?? defaultCacheFolder()),
@@ -107,8 +112,8 @@ export const performanceArguments = (options: ResolvedLaunchOptions) => (options
   '--disable-renderer-backgrounding',
 ] : [])
 
-// Logging and permission grants must be in place before the page makes its first request.
-export const defersNavigation = (options: ResolvedLaunchOptions) => options.printLog.length > 0 || options.grant.length > 0
+// Install observers and permissions before the page makes its first request or registers tools.
+export const defersNavigation = (options: ResolvedLaunchOptions) => options.printLog.length > 0 || options.grant.length > 0 || options.toolCalls.length > 0
 
 // Chromium ignores --app for non-web-safe schemes like about: and opens a regular tabbed window instead.
 const appPlaceholderUrl = 'data:,'
