@@ -13,18 +13,27 @@ import {ToolCallQueue} from '../src/webmcp/ToolCallQueue.ts'
 import {resolveToolCalls} from '../src/webmcp/toolCalls.ts'
 
 test('tool calls require named entries with JSON-compatible object arguments', () => {
-  for (const value of ['null', '[null]', '[[]]', '[{}]', '[{name:1}]', "[{name:' '}]", "[{name:'a', arguments:{}}]", ...['1', 'null', 'true', "'text'", '[]', '{nested:[NaN]}', '{number:-Infinity}'].map(arg => `[{name:'a', args:${arg}}]`)]) {
-    expect(() => resolveToolCalls(value)).toThrow('--tool-calls')
+  for (const value of [null, '', '   ', '[null]', '["a"]', '[[]]', '[{}]', '[{name:1}]', "[{name:' '}]", "[{name:'a', arguments:{}}]", ...['1', 'null', 'true', "'text'", '[]', '{nested:[NaN]}', '{number:-Infinity}'].map(arg => `[{name:'a', args:${arg}}]`)]) {
+    expect(() => resolveToolCalls(value)).toThrow('--tool')
   }
   const args = {nested: [1, 2]}
-  const calls = resolveToolCalls([{
+  const {toolCalls} = resolveOptions({toolCalls: {
     name: 'a',
     args,
-  }])
+  }})
   args.nested.push(3)
-  expect(calls).toEqual([{
+  expect(toolCalls).toEqual([{
     name: 'a',
     args: {nested: [1, 2]},
+  }])
+})
+test('only a leading bracket or brace selects JSON5 instead of a bare tool name', () => {
+  for (const name of ['null', 'true', '42', 'a,b', 'read[0]']) {
+    expect(resolveToolCalls(name)).toEqual([{name}])
+  }
+  expect(resolveToolCalls("  {name:'read', args:{index:0}}  ")).toEqual([{
+    name: 'read',
+    args: {index: 0},
   }])
 })
 test('only a nonempty queue enables WebMCP and defers navigation', () => {

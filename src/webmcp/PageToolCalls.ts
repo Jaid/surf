@@ -70,12 +70,12 @@ export class PageToolCalls {
     this.resources.defer(detach)
     // Puppeteer silently exposes an empty registry if the browser lacks this domain.
     await session.send('WebMCP.enable').catch((error: unknown) => {
-      throw new Error('--tool-calls requires a Chromium browser with WebMCP support (Chrome 151+).', {cause: error})
+      throw new Error('--tool requires a Chromium browser with WebMCP support (Chrome 151+).', {cause: error})
     })
     // Initialize Puppeteer’s registry on this target before the first page script can register tools.
     const page = await target.page()
     if (!page) {
-      throw new Error('No launch page found for --tool-calls.')
+      throw new Error('No launch page found for --tool.')
     }
     await session.send('Page.enable')
     await beforeNavigate?.()

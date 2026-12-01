@@ -44,10 +44,10 @@ Extensions are installed in the specified order before navigation to the request
 
 # Calling WebMCP tools
 
-Pass `--tool-calls` a single JSON5 array to call tools exposed by the launch page. Each entry has a `name` and an optional `args` object. Omitted arguments are sent as `{}`.
+Use `--tool refresh` to call the launch page’s `refresh` tool without arguments. If the value starts with `{` or `[` after trimming whitespace, Surf parses it as JSON5: pass one `{name, args?}` object or an array of those objects. Omitted arguments are sent as `{}`. Repeat `--tool` to append calls in command-line order, including duplicates. An empty array adds no calls.
 
 ```powershell
-surf localhost:5173 --tool-calls "[{name: 'setTheme', args: {theme: 'dark'}}, {name: 'refresh'}]"
+surf localhost:5173 --tool "{name: 'setTheme', args: {theme: 'dark'}}" --tool refresh
 ```
 
 Surf looks for the **next** tool immediately, then once per second. After 60 unsuccessful checks for that tool, it checks once per minute until the tool appears or the chain times out. It waits for the invocation to return before looking for the next name, so a tool can register another tool and names can be repeated. Only the launch tab’s main frame is searched, including across navigation in that tab – not iframes or other tabs.
@@ -58,7 +58,7 @@ Surf looks for the **next** tool immediately, then once per second. After 60 uns
 For example, to reapply a tool on reload without closing the browser if it fails:
 
 ```powershell
-surf localhost:5173 --background --tool-calls "[{name: 'setTheme', args: {theme: 'dark'}}]" --tool-calls-always --tool-calls-required=false
+surf localhost:5173 --background --tool "{name: 'setTheme', args: {theme: 'dark'}}" --tool-calls-always --tool-calls-required=false
 ```
 
 | Timeout flag (milliseconds) | Default | When it runs |
@@ -72,4 +72,4 @@ A nonempty queue enables Chromium’s `WebMCP` feature. Use a compatible browser
 
 Startup and tracing don’t wait for tool execution. Results and errors go to stderr, or to the session log with `--background`. A background launcher that already returned cannot report a later worker failure via its own exit code. `--detached` cannot make tool calls. Completing the chain leaves the browser open. Closing the page or session cancels outstanding work and stops watching for reloads.
 
-Library launches accept `toolCalls`, `toolCallsRequired`, `toolCallsAlways`, `toolCallTimeout` and `toolChainTimeout`. `session.toolCallResults` is the promise for the latest chain at the time you read it. It returns that chain’s outputs in order, rejects on failure even if the chain is optional or returns the completed prefix if a reload or close interrupted it. `session.outcome` reports the browser exit code or `1` on a required failure; `session.exited` still waits for the browser process itself. If a required chain times out during initial navigation, the launch itself rejects.
+Library launches accept `toolCalls` as one `ToolCall`, a readonly array of calls or a string in the same format as a single `--tool` value. The policy and timeout options are `toolCallsRequired`, `toolCallsAlways`, `toolCallTimeout` and `toolChainTimeout`. `session.toolCallResults` is the promise for the latest chain at the time you read it. It returns that chain’s outputs in order, rejects on failure even if the chain is optional or returns the completed prefix if a reload or close interrupted it. `session.outcome` reports the browser exit code or `1` on a required failure; `session.exited` still waits for the browser process itself. If a required chain times out during initial navigation, the launch itself rejects.

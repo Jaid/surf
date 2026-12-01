@@ -8,7 +8,7 @@ import {versionPlugin} from '@clerc/plugin-version'
 
 import packageMetadata from '../package.json'
 import mainCommand from './command/mainCommand.ts'
-import {normalizeTraceArgs} from './command/normalizeTraceArgs.ts'
+import {normalizeArgs} from './command/normalizeArgs.ts'
 import traceCommand from './command/traceCommand.ts'
 
 export default (args?: Array<string>) => {
@@ -25,6 +25,6 @@ export default (args?: Array<string>) => {
     .command(mainCommand)
     .command(traceCommand)
   return async () => {
-    await cli.parse(normalizeTraceArgs(args ?? process.argv.slice(2)))
+    await cli.parse(normalizeArgs(args ?? process.argv.slice(2)))
   }
 }

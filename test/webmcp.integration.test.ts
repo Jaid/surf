@@ -62,7 +62,7 @@ integration('closing the session cancels an outstanding invocation without waiti
   expect(await session.toolCallResults).toEqual([])
 }, 30_000)
 const failedQueue = async (url: string, names: Array<string>, ...flags: Array<string>) => {
-  const child = Bun.spawn([process.execPath, join(import.meta.dir, '../src/main.ts'), url, '--executable-file', executableFile!, '--tool-calls', JSON.stringify(names.map(name => ({name}))), ...flags, '--', '--headless=new'], {
+  const child = Bun.spawn([process.execPath, join(import.meta.dir, '../src/main.ts'), url, '--executable-file', executableFile!, ...names.flatMap(name => ['--tool', name]), ...flags, '--', '--headless=new'], {
     stdout: 'pipe',
     stderr: 'pipe',
     timeout: 25_000,

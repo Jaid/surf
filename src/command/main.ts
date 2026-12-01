@@ -15,11 +15,11 @@ import {resolveTraceStopTimeout} from '../trace/finishTracing.ts'
 import {recordTraceSeries} from '../trace/recordTraceSeries.ts'
 import {traceOutputPaths} from '../trace/TraceOutput.ts'
 import {requireTraceInput, validateTraceStart} from '../trace/waitForTraceStart.ts'
-import {hasToolCallOverrides} from '../webmcp/toolCalls.ts'
+import {hasToolCallOverrides, resolveToolCalls} from '../webmcp/toolCalls.ts'
 
 // eslint-disable-next-line typescript/no-misused-promises
 export const run: CommandHandler<typeof mainCommand> = async context => {
-  const {flags, parameters} = context
+  const {flags: {tool, ...flags}, parameters} = context
   if (context.rawParsed.parameters.length > 1 || flags.url !== undefined && parameters.url !== undefined) {
     throw new Error('Supply one URL, either positionally or with --url.')
   }
@@ -57,13 +57,14 @@ export const run: CommandHandler<typeof mainCommand> = async context => {
     url: flags.url ?? parameters.url,
     args: parameters.browserArguments,
     extensions: flags.extension,
+    toolCalls: tool.flatMap(resolveToolCalls),
   }
   const options = flags.detached ? resolveDetachedOptions(input) : resolveOptions(input)
   if (flags.surfControls) {
     validateExtensionArgs(options.args)
   }
   if (!options.toolCalls.length && hasToolCallOverrides(flags)) {
-    throw new Error('--tool-calls-required, --tool-calls-always, --tool-call-timeout and --tool-chain-timeout require a nonempty --tool-calls array.')
+    throw new Error('--tool-calls-required, --tool-calls-always, --tool-call-timeout and --tool-chain-timeout require at least one call from --tool.')
   }
   if (flags.dump) {
     const executable = await resolveExecutable(options.executableFile)

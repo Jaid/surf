@@ -293,8 +293,8 @@ test('download folder resolves for a temporary profile without changing the navi
   const help = await cli('--help')
   expect(help.stdout).toContain('--download-folder')
 })
-test('tool-calls accepts a single JSON5 argument and preserves call order in the launch plan', async () => {
-  const result = await cli('localhost:5173', '--background', '--app', '--tool-calls', "[{name:'paint', args:{color:'dark blue', shades:[1, 0x10,],}}, /* again */ {name:'paint'},]", '--dump', '--executable-file', Bun.argv[0], '--', '--enable-features=OverlayScrollbar')
+test('tool appends names, JSON5 objects and JSON5 arrays to one ordered chain', async () => {
+  const result = await cli('localhost:5173', '--tool', 'get ready', '--background', '--tool', "  [{name:'paint', args:{color:'dark blue', shades:[1, 0x10,],}}, /* again */ {name:'paint'},]", '--tool', '[]', '--app', "--tool={name:'finish', args:{save:true}}", '--tool', 'paint', '--dump', '--executable-file', Bun.argv[0], '--', '--enable-features=OverlayScrollbar')
   expect(result.code).toBe(0)
   const dump = JSON.parse(result.stdout) as {
     args: Array<string>
@@ -305,12 +305,15 @@ test('tool-calls accepts a single JSON5 argument and preserves call order in the
     toolCallTimeout: number
     toolChainTimeout: number
   }
-  expect(dump.toolCalls).toEqual([{
+  expect(dump.toolCalls).toEqual([{name: 'get ready'}, {
     name: 'paint',
     args: {
       color: 'dark blue',
       shades: [1, 16],
     },
+  }, {name: 'paint'}, {
+    name: 'finish',
+    args: {save: true},
   }, {name: 'paint'}])
   expect(dump.args).toContain('--app=data:,')
   expect(dump.navigateTo).toBe('http://localhost:5173/')
@@ -320,7 +323,7 @@ test('tool-calls accepts a single JSON5 argument and preserves call order in the
   expect(dump.toolChainTimeout).toBe(900_000)
   expect(dump.args.filter(arg => arg.startsWith('--enable-features='))).toEqual(['--enable-features=OverlayScrollbar,WebMCP'])
   const help = await cli('--help')
-  expect(help.stdout).toContain('--tool-calls')
+  expect(help.stdout).toMatch(/--tool(?![\w-])/)
   expect(help.stdout).toContain('--tool-calls-required')
   expect(help.stdout).toContain('--tool-calls-always')
   expect(help.stdout).toContain('--tool-call-timeout')
@@ -329,7 +332,7 @@ test('tool-calls accepts a single JSON5 argument and preserves call order in the
 const dump = (...args: Array<string>) => cli('--dump', '--executable-file', Bun.argv[0], ...args)
 test('tool policy switches accept explicit booleans and require a managed, nonempty queue', async () => {
   for (const [always, required] of [[true, false], [false, true]]) {
-    const result = await dump('--background', '--tool-calls', "[{name:'test'}]", always ? '--tool-calls-always' : '--tool-calls-always=false', required ? '--tool-calls-required' : '--tool-calls-required=false')
+    const result = await dump('--background', '--tool', 'test', always ? '--tool-calls-always' : '--tool-calls-always=false', required ? '--tool-calls-required' : '--tool-calls-required=false')
     expect(result.code).toBe(0)
     expect(JSON.parse(result.stdout)).toMatchObject({
       toolCallsAlways: always,
@@ -337,16 +340,16 @@ test('tool policy switches accept explicit booleans and require a managed, nonem
     })
   }
   for (const flag of ['--tool-calls-required', '--no-tool-calls-required', '--tool-calls-always', '--tool-calls-always=false']) {
-    for (const args of [[], ['--tool-calls', '[]'], ['--detached', '--tool-calls', "[{name:'test'}]"]]) {
+    for (const args of [[], ['--tool', '[]'], ['--detached', '--tool', 'test']]) {
       const result = await dump(flag, ...args)
       expect(result.code).not.toBe(0)
-      expect(result.stderr).toContain('--tool-calls')
+      expect(result.stderr).toMatch(/--tool(?![\w-])/)
       expect(result.stdout).toBe('')
     }
   }
 })
 test('tool timeout overrides reach the background plan and require tool calls', async () => {
-  const result = await cli('--dump', '--executable-file', Bun.argv[0], '--background', '--tool-calls', "[{name:'test'}]", '--tool-call-timeout', '0', '--tool-chain-timeout', '1500')
+  const result = await dump('--background', '--tool', 'test', '--tool-call-timeout', '0', '--tool-chain-timeout', '1500')
   expect(result.code).toBe(0)
   expect(JSON.parse(result.stdout)).toMatchObject({
     toolCallTimeout: 0,
@@ -355,19 +358,22 @@ test('tool timeout overrides reach the background plan and require tool calls', 
   for (const flag of ['--tool-call-timeout', '--tool-chain-timeout']) {
     const missing = await cli('--dump', '--executable-file', Bun.argv[0], flag, '100')
     expect(missing.code).not.toBe(0)
-    expect(missing.stderr).toContain('--tool-calls')
+    expect(missing.stderr).toMatch(/--tool(?![\w-])/)
     for (const value of [[], ['-1']]) {
-      const invalid = await cli('--dump', '--executable-file', Bun.argv[0], '--tool-calls', "[{name:'test'}]", flag, ...value)
+      const invalid = await dump('--tool', 'test', flag, ...value)
       expect(invalid.code).not.toBe(0)
       expect(invalid.stderr).toContain(flag.slice(2))
     }
   }
 })
-test('invalid tool-calls and detached tool execution fail before launch', async () => {
-  for (const args of [[], ['not JSON5'], ['{}'], ["[{name:'test', args: []}]"], ["[{name:'test'}]", '--detached']]) {
-    const result = await cli('--dump', '--executable-file', Bun.argv[0], '--tool-calls', ...args)
+test('invalid tool values and detached tool execution fail before launch', async () => {
+  for (const args of [[], ['--'], ['--', '--headless=new'], [' '], ['--tool', 'valid'], ['valid', '--tool', '{bad'], ['[bad'], ['{}'], ["[{name:'test', args: []}]"], ['test', '--detached']]) {
+    const result = await dump('--tool', ...args)
     expect(result.code).not.toBe(0)
-    expect(result.stderr).toContain('--tool-calls')
+    expect(result.stderr).toMatch(/--tool(?![\w-])/)
     expect(result.stdout).toBe('')
   }
+  const obsolete = await dump('--tool-calls', '[]')
+  expect(obsolete.code).not.toBe(0)
+  expect(obsolete.stderr).toContain('Unexpected flag')
 })

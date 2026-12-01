@@ -30,7 +30,7 @@ export const resolveDetachedOptions = (input: DetachedLaunchOptions = {}) => {
   }
   const resolved = resolveOptions(input)
   if (resolved.toolCalls.length || hasToolCallOverrides(options)) {
-    throw new Error('--tool-calls and its options require a managed session, since detached launches have no connection to the page.')
+    throw new Error('--tool and its options require a managed session, since detached launches have no connection to the page.')
   }
   return resolved
 }
