@@ -83,7 +83,12 @@ const mainCommand = defineCommand({
     toolCallsRequired: {
       type: Boolean,
       default: toolSwitchDefault(toolCallDefaults.toolCallsRequired),
-      description: 'Fail the run if a WebMCP chain fails; use --tool-calls-required=false to keep the browser open',
+      description: 'Fail the run if a WebMCP chain fails; set false to log the failure without a nonzero exit code',
+    },
+    toolObjective: {
+      type: Boolean,
+      default: toolSwitchDefault(toolCallDefaults.toolObjective),
+      description: 'Close the session after the WebMCP chain finishes, fails or times out',
     },
     toolCallsAlways: {
       type: Boolean,

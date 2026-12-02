@@ -98,6 +98,9 @@ export const resolveOptions = (options: LaunchOptions = {}) => {
     }
   }
   const toolCalls = resolveToolCalls(options.toolCalls)
+  if (options.toolObjective && !toolCalls.length) {
+    throw new Error('--tool-objective requires at least one call from --tool.')
+  }
   const extensions = resolveExtensions(options.extensions)
   if (extensions.length) {
     validateExtensionArgs(args)
@@ -109,6 +112,7 @@ export const resolveOptions = (options: LaunchOptions = {}) => {
     toolCalls,
     toolCallsAlways: options.toolCallsAlways ?? toolCallDefaults.toolCallsAlways,
     toolCallsRequired: options.toolCallsRequired ?? toolCallDefaults.toolCallsRequired,
+    toolObjective: options.toolObjective ?? toolCallDefaults.toolObjective,
     toolCallTimeout: integer(options.toolCallTimeout ?? toolCallDefaults.toolCallTimeout, 'tool-call-timeout', 0, 2_147_483_647),
     toolChainTimeout: integer(options.toolChainTimeout ?? toolCallDefaults.toolChainTimeout, 'tool-chain-timeout', 0, 2_147_483_647),
     grant: resolveGrant(options.grant, url),

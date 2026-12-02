@@ -19,6 +19,15 @@ const pageExitGraceMs = 1000
 
 export class BrowserSession {
   static async launch(input: LaunchOptions = {}) {
+    const session = await BrowserSession.launchSupervised(input)
+    if (session.options.toolObjective) {
+      void session.outcome.then(() => session.close()).catch(error => console.error('Could not close the tool objective session:', error))
+    }
+    return session
+  }
+
+  /** The owner awaits outcome and disposes the session itself, e.g. after saving an active trace. */
+  static async launchSupervised(input: LaunchOptions = {}) {
     const options = resolveOptions(input)
     const executable = await resolveExecutable(options.executableFile)
     if (options.downloadFolder !== undefined) {
@@ -65,7 +74,7 @@ export class BrowserSession {
         session.log = log
       }
       if (defersNavigation(options)) {
-        session.toolCalls = await navigateInitialPage(browser, options, () => session.toolFailure.resolve(1), extensions && (() => extensions.install(session.browser)))
+        session.toolCalls = await navigateInitialPage(browser, options, session.toolOutcome.resolve, extensions && (() => extensions.install(session.browser)))
       }
       if (options.betterIcon) {
         try {
@@ -88,7 +97,7 @@ export class BrowserSession {
     }
   }
   readonly exited: Promise<number>
-  /** The browser’s exit code, or 1 as soon as any required tool chain fails. */
+  /** The browser’s exit code, or the tool chain’s exit code when it ends the session. */
   readonly outcome: Promise<number>
   readonly pid: number
 
@@ -96,7 +105,7 @@ export class BrowserSession {
   private icon?: IconOverride
   private log?: BrowserLog
   private toolCalls?: PageToolCalls
-  private readonly toolFailure = Promise.withResolvers<number>()
+  private readonly toolOutcome = Promise.withResolvers<number>()
 
   private constructor(
     readonly browser: Browser,
@@ -116,7 +125,7 @@ export class BrowserSession {
         child.once('exit', code => resolve(code ?? 1))
       }
     })
-    this.outcome = Promise.race([this.exited, this.toolFailure.promise])
+    this.outcome = Promise.race([this.exited, this.toolOutcome.promise])
   }
 
   get info() {

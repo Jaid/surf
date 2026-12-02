@@ -61,7 +61,7 @@ integration('closing the session cancels an outstanding invocation without waiti
   await session.close()
   expect(await session.toolCallResults).toEqual([])
 }, 30_000)
-const failedQueue = async (url: string, names: Array<string>, ...flags: Array<string>) => {
+const expectQueueExit = async (expectedCode: number, url: string, names: Array<string>, ...flags: Array<string>) => {
   const child = Bun.spawn([process.execPath, join(import.meta.dir, '../src/main.ts'), url, '--executable-file', executableFile!, ...names.flatMap(name => ['--tool', name]), ...flags, '--', '--headless=new'], {
     stdout: 'pipe',
     stderr: 'pipe',
@@ -70,7 +70,7 @@ const failedQueue = async (url: string, names: Array<string>, ...flags: Array<st
   const output = new Response(child.stdout)
   const errors = new Response(child.stderr)
   const [code, stdout, stderr] = await Promise.all([child.exited, output.text(), errors.text()])
-  expect(code).toBe(1)
+  expect(code).toBe(expectedCode)
   expect(stderr).not.toContain('"never"')
   const {userDataDir} = JSON.parse(stdout) as {userDataDir: string}
   expect(await fs.pathExists(userDataDir)).toBe(false)
@@ -78,13 +78,13 @@ const failedQueue = async (url: string, names: Array<string>, ...flags: Array<st
 }
 integration('a thrown tool error stops the CLI queue, reports the failure and cleans up the browser', async () => {
   using server = toolPage('register("fail", () => { throw new Error("deliberate tool error") })')
-  const stderr = await failedQueue(server.url.href, ['fail', 'never'])
+  const stderr = await expectQueueExit(1, server.url.href, ['fail', 'never'])
   expect(stderr).toContain('WebMCP tool "fail": Error')
   expect(stderr).toContain('deliberate tool error')
 }, 30_000)
 integration('the CLI times out a hung WebMCP invocation, skips the next call and cleans up the browser', async () => {
   using server = toolPage('register("hang", () => new Promise(() => {}))')
-  const stderr = await failedQueue(server.url.href, ['hang', 'never'], '--tool-call-timeout', '200')
+  const stderr = await expectQueueExit(1, server.url.href, ['hang', 'never'], '--tool-objective', '--tool-call-timeout', '200')
   expect(stderr).toContain('WebMCP tool "hang" timed out after 200 ms')
 }, 30_000)
 integration('a required failure on a replay still fails the foreground CLI after a successful initial chain', async () => {
@@ -94,7 +94,7 @@ integration('a required failure on a replay still fails the foreground CLI after
     setTimeout(() => location.reload(), 100)
     return {first: true}
   })`)
-  const stderr = await failedQueue(server.url.href, ['check'], '--tool-calls-always', '--tool-calls-required')
+  const stderr = await expectQueueExit(1, server.url.href, ['check'], '--tool-calls-always', '--tool-calls-required')
   expect(stderr).toContain('"output":{"first":true}')
   expect(stderr).toContain('failed on reload')
 }, 30_000)
@@ -113,6 +113,7 @@ integration('a reload interrupts a hung invocation and later passes settle indep
     args: ['--headless=new'],
     toolCalls: [{name: 'start'}, {name: 'work'}],
     toolCallsAlways: true,
+    toolObjective: true,
   })
   const [page] = await session.browser.pages()
   for (const pass of [1, 2]) {
@@ -122,8 +123,8 @@ integration('a reload interrupts a hung invocation and later passes settle indep
     expect(await superseded).toEqual([{pass}])
   }
   expect(await session.toolCallResults).toEqual([{pass: 3}, {done: true}])
-  await session.close()
   expect(await session.outcome).toBe(0)
+  expect(await session.exited).toBe(0)
 }, 30_000)
 integration('reload replay distinguishes a hard reload from ordinary navigation, iframe reloads and same-document history', async () => {
   using server = toolPage('register("count", () => ({count: sessionStorage.count = Number(sessionStorage.count ?? 0) + 1}))')
@@ -242,3 +243,48 @@ integration('an optional failure is logged without stopping the background worke
     await fs.remove(cacheFolder)
   }
 }, 45_000)
+integration('the CLI closes on an optional objective failure without failing the run', async () => {
+  using server = toolPage('register("fail", () => { throw new Error("optional objective failed") })')
+  const stderr = await expectQueueExit(0, server.url.href, ['fail', 'never'], '--tool-objective', '--tool-calls-required=false')
+  expect(stderr).toContain('optional objective failed')
+}, 30_000)
+integration('the background worker shuts down and removes its profile when the objective completes', async () => {
+  using server = toolPage('register("finish", () => ({done: true}))')
+  const cacheFolder = await fs.mkdtemp(join(tmpdir(), 'surf-background-objective-'))
+  try {
+    const info = await launchBackground({
+      url: server.url.href,
+      executableFile,
+      cacheFolder,
+      args: ['--headless=new'],
+      toolCalls: 'finish',
+      toolObjective: true,
+    })
+    try {
+      expect(await waitForLog(info.logFile, 'Session finished.')).toContain('"done":true')
+    } catch (error) {
+      await Bun.write(join(dirname(info.logFile), 'stop'), '')
+      await waitForLog(info.logFile, 'Session finished.')
+      throw error
+    }
+    expect(await fs.pathExists(info.userDataDir)).toBe(false)
+  } finally {
+    await fs.remove(cacheFolder)
+  }
+}, 45_000)
+integration('a completed objective saves an active trace before closing the session', async () => {
+  // The recorder reloads the launch tab only after Tracing.start. The objective cannot finish before then.
+  using server = toolPage(`if (performance.getEntriesByType('navigation')[0].type === 'reload') {
+    register('first', () => ({first: true}))
+    register('last', () => ({last: true}))
+  }`)
+  const folder = await fs.mkdtemp(join(tmpdir(), 'surf-objective-trace-'))
+  try {
+    const stderr = await expectQueueExit(0, server.url.href, ['first', 'last'], '--tool-objective', '--tool-calls-always', '--trace', join(folder, 'objective'), '--buffer', '16000000', '--reload')
+    expect(stderr).toContain('"output":{"last":true}')
+    const outputs = await fs.readdir(folder)
+    expect(outputs.toSorted()).toEqual(['objective.msgpack.br', 'objective.pftrace.br'])
+  } finally {
+    await fs.remove(folder)
+  }
+}, 30_000)

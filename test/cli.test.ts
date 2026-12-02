@@ -304,6 +304,7 @@ test('tool appends names, JSON5 objects and JSON5 arrays to one ordered chain', 
     toolCallsRequired: boolean
     toolCallTimeout: number
     toolChainTimeout: number
+    toolObjective: boolean
   }
   expect(dump.toolCalls).toEqual([{name: 'get ready'}, {
     name: 'paint',
@@ -319,6 +320,7 @@ test('tool appends names, JSON5 objects and JSON5 arrays to one ordered chain', 
   expect(dump.navigateTo).toBe('http://localhost:5173/')
   expect(dump.toolCallsAlways).toBe(false)
   expect(dump.toolCallsRequired).toBe(true)
+  expect(dump.toolObjective).toBe(false)
   expect(dump.toolCallTimeout).toBe(300_000)
   expect(dump.toolChainTimeout).toBe(900_000)
   expect(dump.args.filter(arg => arg.startsWith('--enable-features='))).toEqual(['--enable-features=OverlayScrollbar,WebMCP'])
@@ -326,20 +328,22 @@ test('tool appends names, JSON5 objects and JSON5 arrays to one ordered chain', 
   expect(help.stdout).toMatch(/--tool(?![\w-])/)
   expect(help.stdout).toContain('--tool-calls-required')
   expect(help.stdout).toContain('--tool-calls-always')
+  expect(help.stdout).toContain('--tool-objective')
   expect(help.stdout).toContain('--tool-call-timeout')
   expect(help.stdout).toContain('--tool-chain-timeout')
 })
 const dump = (...args: Array<string>) => cli('--dump', '--executable-file', Bun.argv[0], ...args)
 test('tool policy switches accept explicit booleans and require a managed, nonempty queue', async () => {
   for (const [always, required] of [[true, false], [false, true]]) {
-    const result = await dump('--background', '--tool', 'test', always ? '--tool-calls-always' : '--tool-calls-always=false', required ? '--tool-calls-required' : '--tool-calls-required=false')
+    const result = await dump('--background', '--tool', 'test', always ? '--tool-calls-always' : '--tool-calls-always=false', required ? '--tool-calls-required' : '--tool-calls-required=false', always ? '--tool-objective' : '--tool-objective=false')
     expect(result.code).toBe(0)
     expect(JSON.parse(result.stdout)).toMatchObject({
       toolCallsAlways: always,
       toolCallsRequired: required,
+      toolObjective: always,
     })
   }
-  for (const flag of ['--tool-calls-required', '--no-tool-calls-required', '--tool-calls-always', '--tool-calls-always=false']) {
+  for (const flag of ['--tool-calls-required', '--no-tool-calls-required', '--tool-calls-always', '--tool-calls-always=false', '--tool-objective', '--no-tool-objective']) {
     for (const args of [[], ['--tool', '[]'], ['--detached', '--tool', 'test']]) {
       const result = await dump(flag, ...args)
       expect(result.code).not.toBe(0)

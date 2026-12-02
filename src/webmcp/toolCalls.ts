@@ -9,11 +9,12 @@ export const toolCallDefaults = {
   toolCallsRequired: true,
   toolCallTimeout: 300_000,
   toolChainTimeout: 900_000,
+  toolObjective: false,
 }
 export type ToolCallOptions = Partial<typeof toolCallDefaults> & {
   toolCalls?: Arrayable<ToolCall> | string
 }
-export const hasToolCallOverrides = (options: ToolCallOptions) => options.toolCallsAlways !== undefined || options.toolCallsRequired !== undefined || options.toolCallTimeout !== undefined || options.toolChainTimeout !== undefined
+export const hasToolCallOverrides = (options: ToolCallOptions) => options.toolCallsAlways !== undefined || options.toolCallsRequired !== undefined || options.toolCallTimeout !== undefined || options.toolChainTimeout !== undefined || options.toolObjective !== undefined
 
 const hasWebMcp = (features: string) => features.split(',').some(feature => /^\*?WebMCP(?:[:<]|$)/.test(feature.trim()))
 const switchIndex = (args: Array<string>, name: string) => args.findLastIndex(arg => arg === name || arg.startsWith(`${name}=`))

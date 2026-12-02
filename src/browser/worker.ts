@@ -39,7 +39,7 @@ if (import.meta.main) {
   try {
     const options = await Bun.file(join(folder, 'options.json')).json() as LaunchOptions
     await fs.rm(join(folder, 'options.json'), {force: true})
-    await using session = await BrowserSession.launch(options)
+    await using session = await BrowserSession.launchSupervised(options)
     await status({info: {
       ...session.info,
       logFile,

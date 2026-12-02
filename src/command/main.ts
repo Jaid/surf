@@ -64,7 +64,7 @@ export const run: CommandHandler<typeof mainCommand> = async context => {
     validateExtensionArgs(options.args)
   }
   if (!options.toolCalls.length && hasToolCallOverrides(flags)) {
-    throw new Error('--tool-calls-required, --tool-calls-always, --tool-call-timeout and --tool-chain-timeout require at least one call from --tool.')
+    throw new Error('--tool-calls-required, --tool-calls-always, --tool-objective, --tool-call-timeout and --tool-chain-timeout require at least one call from --tool.')
   }
   if (flags.dump) {
     const executable = await resolveExecutable(options.executableFile)
@@ -85,6 +85,7 @@ export const run: CommandHandler<typeof mainCommand> = async context => {
       toolCalls: options.toolCalls,
       toolCallsRequired: options.toolCalls.length ? options.toolCallsRequired : undefined,
       toolCallsAlways: options.toolCalls.length ? options.toolCallsAlways : undefined,
+      toolObjective: options.toolCalls.length ? options.toolObjective : undefined,
       toolCallTimeout: options.toolCalls.length ? options.toolCallTimeout : undefined,
       toolChainTimeout: options.toolCalls.length ? options.toolChainTimeout : undefined,
       downloadFolder: options.downloadFolder,
@@ -112,7 +113,7 @@ export const run: CommandHandler<typeof mainCommand> = async context => {
   requireTraceInput(flags)
   using stop = new StopRequest
   await using controls = flags.surfControls ? await SurfControls.create() : undefined
-  await using session = await BrowserSession.launch(controls ? {
+  await using session = await BrowserSession.launchSupervised(controls ? {
     ...options,
     extensions: [...options.extensions, controls.folder],
   } : options)

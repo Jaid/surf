@@ -5,11 +5,11 @@ import {TargetType} from 'puppeteer-core'
 
 import {PageToolCalls} from '../webmcp/PageToolCalls.ts'
 
-export const navigateInitialPage = async (browser: Browser, options: ResolvedLaunchOptions, onRequiredFailure: () => void, beforeNavigate?: () => Promise<void>) => {
+export const navigateInitialPage = async (browser: Browser, options: ResolvedLaunchOptions, onToolOutcome: (code: number) => void, beforeNavigate?: () => Promise<void>) => {
   // Pin the launch tab before an extension can open an onboarding tab.
   const target = await browser.waitForTarget(candidate => candidate.type() === TargetType.PAGE, {timeout: 10_000})
   if (options.toolCalls.length) {
-    return PageToolCalls.start(target, options, onRequiredFailure, beforeNavigate)
+    return PageToolCalls.start(target, options, onToolOutcome, beforeNavigate)
   }
   await beforeNavigate?.()
   const session = await target.createCDPSession()

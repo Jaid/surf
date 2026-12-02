@@ -300,7 +300,7 @@ test('disabling both deadlines leaves a long-running invocation alone', async ()
   slow.complete()
   expect(await queue.results).toHaveLength(1)
 })
-test('only a committed main-frame reload replaces an active queue and starts a fresh chain deadline', async () => {
+test.each([false, true])('only a committed main-frame reload replaces an active queue and starts a fresh chain deadline (objective: %s)', async toolObjective => {
   using _clock = fakeClock()
   const frame = {}
   const page = stubPage(frame, () => ['slow', 'last'].map(name => ({
@@ -318,12 +318,13 @@ test('only a committed main-frame reload replaces an active queue and starts a f
     cdp.on('newListener', added)
   })
   const first = nextInvocation()
-  const fail = mock(() => {})
+  const end = mock((_code: number) => {})
   using calls = await PageToolCalls.start(target, resolveOptions({
     toolCalls: [{name: 'slow'}, {name: 'last'}],
     toolCallsAlways: true,
+    toolObjective,
     toolChainTimeout: 1000,
-  }), fail)
+  }), end)
   const started = (frameId: string, loaderId: string, navigationType: string) => cdp.emit('Page.frameStartedNavigating', {
     frameId,
     loaderId,
@@ -351,6 +352,7 @@ test('only a committed main-frame reload replaces an active queue and starts a f
   expect(replay).not.toBe(initial)
   expect(await initial).toEqual([])
   await second
+  expect(end).not.toHaveBeenCalled()
   expect(cdp.send).toHaveBeenCalledWith('WebMCP.cancelInvocation', {invocationId: '1'})
   expect(cdp.listenerCount('WebMCP.toolResponded')).toBe(1)
   commit('main', 'new') // A second notification for the same document is not a second reload.
@@ -366,6 +368,7 @@ test('only a committed main-frame reload replaces an active queue and starts a f
     status: 'Completed',
   })
   await last
+  expect(end).not.toHaveBeenCalled()
   cdp.emit('WebMCP.toolResponded', {
     invocationId: '3',
     status: 'Completed',
@@ -373,7 +376,7 @@ test('only a committed main-frame reload replaces an active queue and starts a f
   })
   expect(await replay).toEqual([undefined, 'last'])
   expect(cdp.listenerCount('WebMCP.toolResponded')).toBe(0)
-  expect(fail).not.toHaveBeenCalled()
+  expect(end.mock.calls).toEqual(toolObjective ? [[0]] : [])
   page.emit('close')
   expect(vi.getTimerCount()).toBe(0)
   expect(cdp.listenerCount('Page.frameStartedNavigating')).toBe(0)
@@ -415,4 +418,34 @@ test('a superseded invocation is canceled even if the browser only assigns its I
   await expect(result).rejects.toThrow('superseded')
   expect(cdp.send).toHaveBeenCalledWith('WebMCP.cancelInvocation', {invocationId: 'late-id'})
   expect(cdp.listenerCount('WebMCP.toolResponded')).toBe(0)
+})
+test('an optional objective timeout ends the run without waiting for stalled navigation', async () => {
+  using _clock = fakeClock()
+  const navigating = Promise.withResolvers<void>()
+  const {target, cdp} = stubTarget(stubPage({}, () => []), () => {
+    navigating.resolve()
+    return new Promise(() => {})
+  })
+  const end = mock((_code: number) => {})
+  const ready = PageToolCalls.start(target, resolveOptions({
+    toolCalls: 'late',
+    toolObjective: true,
+    toolCallsRequired: false,
+    toolChainTimeout: 50,
+  }), end)
+  await navigating.promise
+  vi.advanceTimersByTime(50)
+  using calls = await ready
+  await expect(calls.results).rejects.toThrow('--tool-chain-timeout')
+  expect(end.mock.calls).toEqual([[0]])
+  expect(cdp.detach).toHaveBeenCalledTimes(1)
+})
+test('an optional objective does not suppress browser setup errors', async () => {
+  const {target} = stubTarget(stubPage({}, () => []))
+  const ready = PageToolCalls.start(target, resolveOptions({
+    toolCalls: 'test',
+    toolCallsRequired: false,
+    toolObjective: true,
+  }), () => {}, () => Promise.reject(new Error('Failed to install extension.')))
+  await expect(ready).rejects.toThrow('Failed to install extension.')
 })

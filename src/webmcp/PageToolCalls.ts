@@ -8,13 +8,19 @@ import {ToolCallQueue} from './ToolCallQueue.ts'
 
 /** Owns the launch tab’s tool chains. Only the current pass may advance or fail the run. */
 export class PageToolCalls {
-  static async start(target: Target, options: ResolvedLaunchOptions, onRequiredFailure: () => void, beforeNavigate?: () => Promise<void>) {
-    const calls = new PageToolCalls(options, onRequiredFailure)
+  static async start(target: Target, options: ResolvedLaunchOptions, onToolOutcome: (code: number) => void, beforeNavigate?: () => Promise<void>) {
+    const calls = new PageToolCalls(options, onToolOutcome)
     try {
       const navigation = calls.navigate(target, beforeNavigate)
       const initial = calls.begin(navigation)
-      // An optional chain can exhaust its budget during navigation without canceling the browser launch. Actual CDP/setup failures still reject.
-      await (options.toolCallsRequired ? initial.ready : navigation)
+      if (options.toolCallsRequired) {
+        await initial.ready
+      } else if (options.toolObjective) {
+        // An optional objective can end the run even during a stalled navigation. Setup errors from navigation itself still reject.
+        await Promise.race([navigation, initial.results.catch(() => {})])
+      } else {
+        await navigation
+      }
       if (!options.toolCallsAlways) {
         const close = () => calls[Symbol.dispose]()
         void initial.results.then(close, close)
@@ -29,7 +35,7 @@ export class PageToolCalls {
   private current?: ToolCallQueue
   private readonly resources = new DisposableStack
 
-  private constructor(private readonly options: ResolvedLaunchOptions, private readonly onRequiredFailure: () => void) {}
+  private constructor(private readonly options: ResolvedLaunchOptions, private readonly onToolOutcome: (code: number) => void) {}
 
   get results() {
     return this.current!.results
@@ -44,17 +50,26 @@ export class PageToolCalls {
     this.current?.[Symbol.dispose]()
     const queue = new ToolCallQueue(page, this.options)
     this.current = queue
-    void queue.results.catch(error => {
+    void queue.results.then(outputs => {
+      // Reload and close can resolve a canceled queue with only its completed prefix.
+      if (this.options.toolObjective && this.current === queue && !this.resources.disposed && outputs.length === this.options.toolCalls.length) {
+        this.endRun(0)
+      }
+    }, error => {
       if (this.resources.disposed || this.current !== queue) {
         return
       }
       console.error(logText(String(error)))
-      if (this.options.toolCallsRequired) {
-        this[Symbol.dispose]()
-        this.onRequiredFailure()
+      if (this.options.toolCallsRequired || this.options.toolObjective) {
+        this.endRun(this.options.toolCallsRequired ? 1 : 0)
       }
     })
     return queue
+  }
+
+  private endRun(code: number) {
+    this[Symbol.dispose]()
+    this.onToolOutcome(code)
   }
 
   private async navigate(target: Target, beforeNavigate?: () => Promise<void>) {
