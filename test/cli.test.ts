@@ -333,6 +333,27 @@ test('tool appends names, JSON5 objects and JSON5 arrays to one ordered chain', 
   expect(help.stdout).toContain('--tool-chain-timeout')
 })
 const dump = (...args: Array<string>) => cli('--dump', '--executable-file', Bun.argv[0], ...args)
+test('eval preserves JavaScript as one page option, with opt-in reloads', async () => {
+  const script = "document.body.style.width = '100vh'; document.body.style.justifySelf = 'center'"
+  for (const flags of [[], ['--eval-always'], ['--eval-always=false']]) {
+    const result = await dump('localhost:5173', '--app', '--background', '--eval', script, ...flags, '--', '--mute-audio')
+    expect(result.code).toBe(0)
+    const plan = JSON.parse(result.stdout) as {args: Array<string>}
+    expect(plan).toMatchObject({
+      eval: script,
+      evalAlways: flags.includes('--eval-always'),
+      navigateTo: 'http://localhost:5173/',
+    })
+    expect(plan.args).toContain('--app=data:,')
+    expect(plan.args).toContain('--mute-audio')
+    expect(plan.args).not.toContain(script)
+  }
+  for (const flags of [['--eval'], ['--eval', ' '], ['--eval', '--', '--mute-audio'], ['--eval-always'], ['--eval-always=false'], ['--eval', script, '--detached']]) {
+    const result = await dump(...flags)
+    expect(result.code).not.toBe(0)
+    expect(result.stderr).toContain('--eval')
+  }
+})
 test('tool policy switches accept explicit booleans and require a managed, nonempty queue', async () => {
   for (const [always, required] of [[true, false], [false, true]]) {
     const result = await dump('--background', '--tool', 'test', always ? '--tool-calls-always' : '--tool-calls-always=false', required ? '--tool-calls-required' : '--tool-calls-required=false', always ? '--tool-objective' : '--tool-objective=false')

@@ -120,6 +120,18 @@ Files keep the names the page suggests; Chromium appends “ (1)” rather than 
 
 CDP grants full control over the session. Do not expose its port outside loopback or use it with a profile whose data you do not want local debugging clients to access.
 
+### Running JavaScript on the page
+
+Use `--eval <javascript>` to run a snippet once in the launch tab’s main frame after `DOMContentLoaded`, when `document.body` is available. For example, to center a viewport-height-wide strip of content for a square showcase recording:
+
+```powershell
+surf localhost:5173 --app --eval "document.body.style.width = '100vh'; document.body.style.justifySelf = 'center'" --eval-always
+```
+
+`--eval-always` reapplies the snippet on each full reload of that tab, including a hard refresh or `location.reload()`. Navigating to another page does not trigger it, but reloading that page does. Same-document history changes, iframes and other tabs do not trigger it. The example styles the page, not the browser window or recording dimensions.
+
+Use trusted JavaScript only. The return value is ignored; errors go to stderr (or the `--background` session log) without closing the browser. `--detached` has no page connection and cannot run scripts. Library launches accept `eval: string` and `evalAlways: boolean`.
+
 ### Loading local extensions
 
 Repeat `--extension <path>` for each unpacked folder, ZIP or CRX you want installed in the session. Each occurrence takes one path; spaces and commas in quoted paths are fine. Put Surf flags before the `--` separator for browser arguments.

@@ -5,8 +5,8 @@ export const normalizeArgs = (args: ReadonlyArray<string>): Array<string> => {
     if (boundary !== -1 && index >= boundary) {
       return arg
     }
-    if (arg === '--tool' && index + 1 === boundary) {
-      return '--tool='
+    if ((arg === '--tool' || arg === '--eval') && index + 1 === boundary) {
+      return `${arg}=`
     }
     if (arg === '--trace' && (index + 1 === args.length || args[index + 1].startsWith('-'))) {
       return '--trace='

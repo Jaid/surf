@@ -1,7 +1,9 @@
 import type {ResolvedLaunchOptions} from '../browser/options.ts'
 import type {ToolCallPage} from './ToolCallQueue.ts'
-import type {CDPSession, Page, Protocol, Target} from 'puppeteer-core'
+import type {CDPSession, Page, Target} from 'puppeteer-core'
 
+import {navigateDocument} from '../browser/navigateDocument.ts'
+import {observeMainFrame} from '../browser/observeMainFrame.ts'
 import {logText} from '../log/format.ts'
 import {invokePageTool} from './invokePageTool.ts'
 import {ToolCallQueue} from './ToolCallQueue.ts'
@@ -94,7 +96,7 @@ export class PageToolCalls {
     }
     await session.send('Page.enable')
     await beforeNavigate?.()
-    const {frameId} = await session.send('Page.navigate', {url: this.options.url})
+    const {frameId} = await navigateDocument(target, this.options, session)
     return this.observe(page, session, frameId)
   }
 
@@ -108,34 +110,16 @@ export class PageToolCalls {
       this.resources.dispose()
       return context
     }
-    // A reload request can be canceled or replaced. Only a commit of its exact loader counts, not a load event or a URL match.
-    let reloadLoader: string | undefined
-    const started = ({frameId, loaderId, navigationType}: Protocol.Page.FrameStartedNavigatingEvent) => {
-      if (frameId === mainFrameId) {
-        reloadLoader = navigationType === 'reload' || navigationType === 'reloadBypassingCache' ? loaderId : undefined
-      }
-    }
-    const committed = ({frame}: Protocol.Page.FrameNavigatedEvent) => {
-      if (frame.parentId) {
-        return
-      }
+    this.resources.defer(observeMainFrame(session, mainFrameId, this.options.toolCallsAlways, (frame, reloaded) => {
       mainFrameId = frame.id
-      const reloaded = frame.loaderId === reloadLoader
-      reloadLoader = undefined
       if (reloaded) {
         this.begin(context)
       }
-    }
+    }))
     const close = () => this[Symbol.dispose]()
-    if (this.options.toolCallsAlways) {
-      session.on('Page.frameStartedNavigating', started)
-    }
-    session.on('Page.frameNavigated', committed)
     page.on('close', close)
     browser.on('disconnected', close)
     this.resources.defer(() => {
-      session.off('Page.frameStartedNavigating', started)
-      session.off('Page.frameNavigated', committed)
       page.off('close', close)
       browser.off('disconnected', close)
     })

@@ -81,6 +81,8 @@ export const run: CommandHandler<typeof mainCommand> = async context => {
       betterIcon: options.betterIcon,
       printLog: options.printLog,
       grant: options.grant,
+      eval: options.eval,
+      evalAlways: options.evalAlways,
       extensions: plan.extensions,
       toolCalls: options.toolCalls,
       toolCallsRequired: options.toolCalls.length ? options.toolCallsRequired : undefined,

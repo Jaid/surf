@@ -11,6 +11,8 @@ export type LaunchOptions = ToolCallOptions & {
   betterIcon?: boolean
   cacheFolder?: string
   downloadFolder?: string
+  eval?: string
+  evalAlways?: boolean
   executableFile?: string
   extensions?: ReadonlyArray<string>
   grant?: Array<string>
@@ -85,6 +87,12 @@ export const resolveOptions = (options: LaunchOptions = {}) => {
   if (options.app && options.kiosk) {
     throw new Error('Choose --app (chromeless window) or --kiosk (fullscreen), not both.')
   }
+  if (options.eval !== undefined && (typeof options.eval !== 'string' || !options.eval.trim())) {
+    throw new Error('--eval expects a nonempty JavaScript string.')
+  }
+  if (options.evalAlways !== undefined && options.eval === undefined) {
+    throw new Error('--eval-always requires --eval.')
+  }
   if (options.betterIcon && (!options.app || process.platform !== 'win32' || !/^https?:/.test(url))) {
     throw new Error('--better-icon requires Windows, --app, and an HTTP(S) URL.')
   }
@@ -107,6 +115,7 @@ export const resolveOptions = (options: LaunchOptions = {}) => {
   }
   return {
     ...options,
+    evalAlways: options.eval === undefined ? undefined : options.evalAlways ?? false,
     extensions,
     printLog: resolvePrintLog(options.printLog),
     toolCalls,
@@ -142,7 +151,7 @@ export const performanceArguments = (options: ResolvedLaunchOptions) => (options
 ] : [])
 
 // Install observers and permissions before the page makes its first request or registers tools.
-export const defersNavigation = (options: ResolvedLaunchOptions) => options.printLog.length > 0 || options.grant.length > 0 || options.toolCalls.length > 0 || options.extensions.length > 0
+export const defersNavigation = (options: ResolvedLaunchOptions) => options.eval !== undefined || options.printLog.length > 0 || options.grant.length > 0 || options.toolCalls.length > 0 || options.extensions.length > 0
 
 // Chromium ignores --app for non-web-safe schemes like about: and opens a regular tabbed window instead.
 const appPlaceholderUrl = 'data:,'
@@ -150,7 +159,9 @@ const initialUrl = (options: ResolvedLaunchOptions) => {
   if (!defersNavigation(options)) {
     return options.url
   }
-  return options.app ? appPlaceholderUrl : 'about:blank'
+  // Even a fragment of the placeholder needs a new document for --eval.
+  const placeholder = options.app ? appPlaceholderUrl : 'about:blank'
+  return options.eval !== undefined && options.url.startsWith(`${placeholder}#`) ? 'data:,surf' : placeholder
 }
 
 export const browserArguments = (options: ResolvedLaunchOptions, userDataDir: string) => [

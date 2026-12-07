@@ -188,10 +188,10 @@ integration('background worker reports readiness and cleans its profile after br
     })
   }
 }, 45_000)
-integration('background CLI exits while its browser remains usable', async () => {
+integration('background CLI exits while its worker continues applying eval on reload', async () => {
   const cacheFolder = await fs.mkdtemp(join(tmpdir(), 'surf-background-cli-test-'))
   try {
-    const child = Bun.spawn([process.execPath, join(import.meta.dir, '../src/main.ts'), 'about:blank', '--background', '--cache-folder', cacheFolder, '--executable-file', executableFile!, '--', '--headless=new'], {
+    const child = Bun.spawn([process.execPath, join(import.meta.dir, '../src/main.ts'), 'about:blank#showcase', '--eval', 'document.body.style.width = "100vh"', '--eval-always', '--background', '--cache-folder', cacheFolder, '--executable-file', executableFile!, '--', '--headless=new'], {
       stdout: 'pipe',
       stderr: 'pipe',
     })
@@ -204,9 +204,15 @@ integration('background CLI exits while its browser remains usable', async () =>
       userDataDir: string
       webSocketDebuggerUrl: string
     }
-    await Bun.sleep(200)
-    const browser = await puppeteer.connect({browserWSEndpoint: info.webSocketDebuggerUrl})
-    await browser.close()
+    {
+      const browser = await puppeteer.connect({browserWSEndpoint: info.webSocketDebuggerUrl})
+      await using closing = {[Symbol.asyncDispose]: () => browser.close()}
+      const target = await browser.waitForTarget(candidate => candidate.url() === 'about:blank#showcase')
+      const page = (await target.page())!
+      await page.waitForFunction('document.body?.style.width === "100vh"', {timeout: 5000})
+      await page.reload()
+      await page.waitForFunction('document.body?.style.width === "100vh"', {timeout: 5000})
+    }
     const deadline = Date.now() + 15_000
     while (Date.now() < deadline && await fs.pathExists(info.userDataDir)) {
       await Bun.sleep(50)

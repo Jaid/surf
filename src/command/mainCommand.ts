@@ -8,7 +8,7 @@ import {tracePresetFlag} from './tracePresetFlag.ts'
 // Clerc passes an empty string for a missing value. Only an explicit zero should disable a deadline.
 const milliseconds = (value: string) => (value.trim() ? Number(value) : Number.NaN)
 // Defer these defaults to resolveOptions so an explicitly supplied switch can be validated even when false.
-const toolSwitchDefault = (effective: boolean) => Object.assign((): undefined => {}, {display: String(effective)})
+const switchDefault = (effective: boolean) => Object.assign((): undefined => {}, {display: String(effective)})
 const mainCommand = defineCommand({
   name: '',
   description: 'Launch Chromium windows or managed browser sessions',
@@ -76,23 +76,32 @@ const mainCommand = defineCommand({
       type: [String],
       description: 'Grant a permission like local-network to the URL’s origin before loading; repeat to combine',
     },
+    eval: {
+      type: String,
+      description: 'Run JavaScript in the launch tab after its DOM is ready',
+    },
+    evalAlways: {
+      type: Boolean,
+      default: switchDefault(false),
+      description: 'Repeat --eval on each full reload of the launch tab',
+    },
     tool: {
       type: [String],
       description: 'Run a WebMCP tool by name, JSON5 {name, args?} object or array of those objects; repeat to append calls in order',
     },
     toolCallsRequired: {
       type: Boolean,
-      default: toolSwitchDefault(toolCallDefaults.toolCallsRequired),
+      default: switchDefault(toolCallDefaults.toolCallsRequired),
       description: 'Fail the run if a WebMCP chain fails; set false to log the failure without a nonzero exit code',
     },
     toolObjective: {
       type: Boolean,
-      default: toolSwitchDefault(toolCallDefaults.toolObjective),
+      default: switchDefault(toolCallDefaults.toolObjective),
       description: 'Close the session after the WebMCP chain finishes, fails or times out',
     },
     toolCallsAlways: {
       type: Boolean,
-      default: toolSwitchDefault(toolCallDefaults.toolCallsAlways),
+      default: switchDefault(toolCallDefaults.toolCallsAlways),
       description: 'Repeat the WebMCP chain on each full reload of the launch tab',
     },
     toolCallTimeout: {

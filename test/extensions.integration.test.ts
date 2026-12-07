@@ -41,7 +41,8 @@ integration('a background session installs folders, ZIPs and signed CRXs before 
   let staged: Array<string> = []
   try {
     await using browser = await puppeteer.connect({browserWSEndpoint: info.webSocketDebuggerUrl})
-    const [page] = await browser.pages()
+    const target = await browser.waitForTarget(candidate => candidate.url() === server.url.href)
+    const page = (await target.page())!
     await page.waitForFunction('document.title.startsWith("{")')
     const installed = info.extensions ?? []
     expect(installed.map(extension => extension.source)).toEqual(sources)

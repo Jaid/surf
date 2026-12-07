@@ -48,6 +48,23 @@ integration('waits for a late tool and awaits its result before the next invocat
   }])
   expect(session.browser.connected).toBe(true)
 }, 30_000)
+integration('eval runs in the page’s main world and its reload policy outlives a one-shot tool chain', async () => {
+  using server = toolPage('')
+  await using session = await BrowserSession.launch({
+    executableFile,
+    url: server.url.href,
+    args: ['--headless=new'],
+    eval: 'document.body.style.width = \'100vh\'; register(\'width\', () => ({width: document.body.style.width}))',
+    evalAlways: true,
+    toolCalls: 'width',
+  })
+  const chain = session.toolCallResults
+  expect(await chain).toEqual([{width: '100vh'}])
+  const [page] = await session.browser.pages()
+  await page.reload()
+  await page.waitForFunction('document.body?.style.width === "100vh"', {timeout: 5000})
+  expect(session.toolCallResults).toBe(chain)
+}, 30_000)
 integration('closing the session cancels an outstanding invocation without waiting for it to return', async () => {
   using server = toolPage('register("hang", () => { document.title = "invoked"; return new Promise(() => {}) })')
   await using session = await BrowserSession.launch({
