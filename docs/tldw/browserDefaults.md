@@ -30,15 +30,24 @@ CDP grants full control over the session. Do not expose its port outside loopbac
 
 # Running JavaScript on the page
 
-Use `--eval <javascript>` to run a snippet once in the launch tab’s main frame after `DOMContentLoaded`, when `document.body` is available. For example, to center a viewport-height-wide strip of content for a square showcase recording:
+Use `--eval <javascript>` to run a snippet in the launch tab’s main frame. `--eval-timing <mode>` selects when to run it:
+
+| Mode | When the snippet runs |
+| --- | --- |
+| `context-ready` | As soon as Surf can evaluate in the new document’s main JavaScript context. The body may not exist yet; this does not guarantee execution before the page’s own scripts. |
+| `dom-ready` (default) | After `DOMContentLoaded`. The DOM is parsed and `document.body` is available on HTML pages; images need not have loaded. |
+| `page-load` | After the page’s `load` event, including resources that delay it, such as non-lazy images. This does not wait for later API requests. |
+| `network-idle` | When Chromium first reports `networkIdle` for the main frame. A busy page may never reach it; network quiet does not mean rendering or animations have finished. |
+
+For example, `dom-ready` is enough to center a viewport-height-wide strip of content for a square showcase recording:
 
 ```powershell
-surf localhost:5173 --app --eval "document.body.style.width = '100vh'; document.body.style.justifySelf = 'center'" --eval-always
+surf localhost:5173 --app --eval "document.body.style.width = '100vh'; document.body.style.justifySelf = 'center'" --eval-timing dom-ready --eval-always
 ```
 
-`--eval-always` reapplies the snippet on each full reload of that tab, including a hard refresh or `location.reload()`. Navigating to another page does not trigger it, but reloading that page does. Same-document history changes, iframes and other tabs do not trigger it. The example styles the page, not the browser window or recording dimensions.
+The snippet runs once by default. `--eval-always` reapplies it at the **same milestone** on each full reload of that tab, including a hard refresh or `location.reload()`. Navigating to another page does not trigger it, but reloading that page does. If the document is replaced before the milestone, its pending eval is skipped. Same-document history changes, iframes and other tabs do not trigger it. The example styles the page, not the browser window or recording dimensions.
 
-Use trusted JavaScript only. The return value is ignored; errors go to stderr (or the `--background` session log) without closing the browser. `--detached` has no page connection and cannot run scripts. Library launches accept `eval: string` and `evalAlways: boolean`.
+Use trusted JavaScript only. The return value is ignored; errors go to stderr (or the `--background` session log) without closing the browser. `--detached` has no page connection and cannot run scripts. Library launches accept `eval`, `evalTiming` and `evalAlways`, for example `{eval: 'document.body.style.width = "100vh"', evalTiming: 'dom-ready', evalAlways: true}`. Surf exports the `EvalTiming` type and the `evalTimings` list.
 
 # Loading local extensions
 

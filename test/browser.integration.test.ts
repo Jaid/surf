@@ -191,7 +191,7 @@ integration('background worker reports readiness and cleans its profile after br
 integration('background CLI exits while its worker continues applying eval on reload', async () => {
   const cacheFolder = await fs.mkdtemp(join(tmpdir(), 'surf-background-cli-test-'))
   try {
-    const child = Bun.spawn([process.execPath, join(import.meta.dir, '../src/main.ts'), 'about:blank#showcase', '--eval', 'document.body.style.width = "100vh"', '--eval-always', '--background', '--cache-folder', cacheFolder, '--executable-file', executableFile!, '--', '--headless=new'], {
+    const child = Bun.spawn([process.execPath, join(import.meta.dir, '../src/main.ts'), 'about:blank#showcase', '--eval', 'document.body.style.width = "100vh"', '--eval-timing', 'page-load', '--eval-always', '--background', '--cache-folder', cacheFolder, '--executable-file', executableFile!, '--', '--headless=new'], {
       stdout: 'pipe',
       stderr: 'pipe',
     })

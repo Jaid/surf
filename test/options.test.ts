@@ -86,6 +86,20 @@ test('download folders resolve like other paths and need a temporary profile', (
   })).toThrow('temporary profile')
   expect(() => resolveOptions({downloadFolder: ' '})).toThrow()
 })
+test('library eval timing validates input even without the CLI parser', () => {
+  expect(resolveOptions({eval: '42'}).evalTiming).toBe('dom-ready')
+  expect(resolveOptions({
+    eval: '42',
+    evalTiming: 'context-ready',
+  }).evalTiming).toBe('context-ready')
+  expect(resolveOptions().evalTiming).toBeUndefined()
+  expect(() => resolveOptions({evalTiming: 'page-load'})).toThrow('--eval-timing requires --eval')
+  expect(() => resolveOptions({
+    eval: '42',
+    // @ts-expect-error TS2322 Check runtime validation for JavaScript callers.
+    evalTiming: 'later',
+  })).toThrow('--eval-timing must be one of')
+})
 test('home expansion and Windows argument quoting', () => {
   expect(resolvePath('~/surf')).toBe(`${homedir().replaceAll('\\', '/')}/surf`)
   expect(quoteWindowsArgument('')).toBe('""')

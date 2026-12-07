@@ -342,6 +342,7 @@ test('eval preserves JavaScript as one page option, with opt-in reloads', async 
     expect(plan).toMatchObject({
       eval: script,
       evalAlways: flags.includes('--eval-always'),
+      evalTiming: 'dom-ready',
       navigateTo: 'http://localhost:5173/',
     })
     expect(plan.args).toContain('--app=data:,')
@@ -354,6 +355,23 @@ test('eval preserves JavaScript as one page option, with opt-in reloads', async 
     expect(result.stderr).toContain('--eval')
   }
 })
+test('eval timing is a managed launch option, independent of replay', async () => {
+  for (const timing of ['context-ready', 'dom-ready', 'page-load', 'network-idle']) {
+    const result = await dump('--background', '--eval', '42', '--eval-timing', timing)
+    expect(result.code).toBe(0)
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      evalTiming: timing,
+      evalAlways: false,
+    })
+  }
+  const plain = await dump()
+  expect(JSON.parse(plain.stdout)).not.toHaveProperty('evalTiming')
+  for (const args of [['--eval', '42', '--eval-timing='], ['--eval', '42', '--eval-timing'], ['--eval', '42', '--eval-timing', 'later'], ['--eval-timing', 'dom-ready'], ['--eval', '42', '--eval-timing', 'page-load', '--detached']]) {
+    const result = await dump(...args)
+    expect(result.code).not.toBe(0)
+    expect(result.stderr).toContain('--eval')
+  }
+}, 15_000)
 test('tool policy switches accept explicit booleans and require a managed, nonempty queue', async () => {
   for (const [always, required] of [[true, false], [false, true]]) {
     const result = await dump('--background', '--tool', 'test', always ? '--tool-calls-always' : '--tool-calls-always=false', required ? '--tool-calls-required' : '--tool-calls-required=false', always ? '--tool-objective' : '--tool-objective=false')

@@ -1,9 +1,11 @@
 import type {PrintLogCategory} from '../log/categories.ts'
 import type {ToolCallOptions} from '../webmcp/toolCalls.ts'
+import type {EvalTiming} from './evalTiming.ts'
 
 import {defaultCacheFolder, resolvePath} from '../lib/paths.ts'
 import {resolvePrintLog} from '../log/categories.ts'
 import {enableWebMcp, resolveToolCalls, toolCallDefaults} from '../webmcp/toolCalls.ts'
+import {defaultEvalTiming, parseEvalTiming} from './evalTiming.ts'
 
 export type LaunchOptions = ToolCallOptions & {
   app?: boolean
@@ -13,6 +15,7 @@ export type LaunchOptions = ToolCallOptions & {
   downloadFolder?: string
   eval?: string
   evalAlways?: boolean
+  evalTiming?: EvalTiming
   executableFile?: string
   extensions?: ReadonlyArray<string>
   grant?: Array<string>
@@ -93,6 +96,10 @@ export const resolveOptions = (options: LaunchOptions = {}) => {
   if (options.evalAlways !== undefined && options.eval === undefined) {
     throw new Error('--eval-always requires --eval.')
   }
+  if (options.evalTiming !== undefined && options.eval === undefined) {
+    throw new Error('--eval-timing requires --eval.')
+  }
+  const evalTiming = options.evalTiming === undefined ? defaultEvalTiming : parseEvalTiming(options.evalTiming)
   if (options.betterIcon && (!options.app || process.platform !== 'win32' || !/^https?:/.test(url))) {
     throw new Error('--better-icon requires Windows, --app, and an HTTP(S) URL.')
   }
@@ -116,6 +123,7 @@ export const resolveOptions = (options: LaunchOptions = {}) => {
   return {
     ...options,
     evalAlways: options.eval === undefined ? undefined : options.evalAlways ?? false,
+    evalTiming: options.eval === undefined ? undefined : evalTiming,
     extensions,
     printLog: resolvePrintLog(options.printLog),
     toolCalls,

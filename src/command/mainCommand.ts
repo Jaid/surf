@@ -1,5 +1,6 @@
 import {defineCommand} from '@clerc/core'
 
+import {defaultEvalTiming, evalTimings, parseEvalTiming} from '../browser/evalTiming.ts'
 import {toolCallDefaults} from '../webmcp/toolCalls.ts'
 import {printLogFlag} from './printLogFlag.ts'
 import {traceControlFlags} from './traceControlFlags.ts'
@@ -78,12 +79,16 @@ const mainCommand = defineCommand({
     },
     eval: {
       type: String,
-      description: 'Run JavaScript in the launch tab after its DOM is ready',
+      description: 'Run JavaScript in the launch tab at the selected --eval-timing',
     },
     evalAlways: {
       type: Boolean,
       default: switchDefault(false),
       description: 'Repeat --eval on each full reload of the launch tab',
+    },
+    evalTiming: {
+      type: parseEvalTiming,
+      description: `When to run --eval: ${evalTimings.join(', ')} (default: ${defaultEvalTiming})`,
     },
     tool: {
       type: [String],
