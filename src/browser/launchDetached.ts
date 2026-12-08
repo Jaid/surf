@@ -8,12 +8,12 @@ import {hasToolCallOverrides} from '../webmcp/toolCalls.ts'
 import {hasPageEval, performanceArguments, resolveOptions} from './options.ts'
 import {resolveExecutable} from './resolveExecutable.ts'
 
-export type DetachedLaunchOptions = Omit<LaunchOptions, keyof ToolCallOptions | 'betterIcon' | 'cacheFolder' | 'eval' | 'evalAlways' | 'evalFile' | 'evalTiming' | 'extensions' | 'timeout'>
+export type DetachedLaunchOptions = Omit<LaunchOptions, keyof ToolCallOptions | 'betterIcon' | 'cacheFolder' | 'eval' | 'evalAlways' | 'evalCompiler' | 'evalFile' | 'evalTiming' | 'extensions' | 'timeout'>
 
 export const resolveDetachedOptions = (input: DetachedLaunchOptions = {}) => {
   // Also reject incompatible options from JavaScript callers rather than ignoring them.
   const options = input as LaunchOptions
-  if (hasPageEval(options) || options.evalAlways !== undefined || options.evalTiming !== undefined) {
+  if (hasPageEval(options) || options.evalAlways !== undefined || options.evalTiming !== undefined || options.evalCompiler !== undefined) {
     throw new Error('--eval and --eval-file require a managed session with a connection to the page. Use --background instead of --detached.')
   }
   if (options.extensions?.length) {

@@ -1,6 +1,7 @@
 import {BrowserSession} from './browser/BrowserSession.ts'
 
 export {BrowserSession} from './browser/BrowserSession.ts'
+export type {EvalCompiler} from './browser/evalCompiler.ts'
 export {evalTimings} from './browser/evalTiming.ts'
 export type {EvalTiming} from './browser/evalTiming.ts'
 export {launchBackground} from './browser/launchBackground.ts'

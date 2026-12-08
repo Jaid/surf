@@ -100,6 +100,20 @@ test('library eval timing validates input even without the CLI parser', () => {
     evalTiming: 'later',
   })).toThrow('--eval-timing must be one of')
 })
+test('library eval compiler preserves false when resolving options again and rejects unsupported values', () => {
+  const options = resolveOptions({
+    eval: '42',
+    evalCompiler: false,
+  })
+  expect(options.evalCompiler).toBe(false)
+  expect(resolveOptions(options).evalCompiler).toBe(false)
+  expect(() => resolveOptions({evalCompiler: false})).toThrow('--eval-compiler requires')
+  expect(() => resolveOptions({
+    eval: '42',
+    // @ts-expect-error TS2322 Check validation for JavaScript callers.
+    evalCompiler: true,
+  })).toThrow('--eval-compiler must be babel or false')
+})
 test('home expansion and Windows argument quoting', () => {
   expect(resolvePath('~/surf')).toBe(`${homedir().replaceAll('\\', '/')}/surf`)
   expect(quoteWindowsArgument('')).toBe('""')

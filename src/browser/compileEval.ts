@@ -30,29 +30,25 @@ const pageScript = (): PluginObject => ({
   },
 })
 
-export const compileEvalFile = async (filename: string, browser: BrowserVersion) => {
-  try {
-    const [code, chrome] = await Promise.all([Bun.file(filename).text(), chromiumMajor(browser)])
-    const presets: Array<PresetItem> = [[presetEnv, {modules: false}]]
-    if (/\.[cm]?ts$/i.test(filename)) {
-      // Parse TS as a page script regardless of its module suffix; .cts must not emit CommonJS.
-      presets.push([presetTypeScript, {ignoreExtensions: true}])
-    }
-    const result = await transformAsync(code, {
-      filename,
-      configFile: false,
-      babelrc: false,
-      inputSourceMap: false,
-      sourceType: 'unambiguous',
-      targets: {chrome},
-      presets,
-      plugins: [pageScript],
-    })
-    if (typeof result?.code !== 'string') {
-      throw new TypeError('Babel returned no script.')
-    }
-    return `${result.code}\n//# sourceURL=surf-eval/${encodeURIComponent(basename(filename))}`
-  } catch (error) {
-    throw new Error(`Could not prepare --eval-file ${JSON.stringify(filename)}: ${String(error)}`, {cause: error})
+export const compileEval = async (code: string, filename: string, browser: BrowserVersion) => {
+  const chrome = await chromiumMajor(browser)
+  const presets: Array<PresetItem> = [[presetEnv, {modules: false}]]
+  if (/\.[cm]?ts$/i.test(filename)) {
+    // Parse TS as a page script regardless of its module suffix; .cts must not emit CommonJS.
+    presets.push([presetTypeScript, {ignoreExtensions: true}])
   }
+  const result = await transformAsync(code, {
+    filename,
+    configFile: false,
+    babelrc: false,
+    inputSourceMap: false,
+    sourceType: 'unambiguous',
+    targets: {chrome},
+    presets,
+    plugins: [pageScript],
+  })
+  if (typeof result?.code !== 'string') {
+    throw new TypeError('Babel returned no script.')
+  }
+  return `${result.code}\n//# sourceURL=surf-eval/${encodeURIComponent(basename(filename))}`
 }

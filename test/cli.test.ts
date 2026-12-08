@@ -341,6 +341,7 @@ test('eval preserves JavaScript as one page option, with opt-in reloads', async 
     const plan = JSON.parse(result.stdout) as {args: Array<string>}
     expect(plan).toMatchObject({
       eval: script,
+      evalCompiler: 'babel',
       evalAlways: flags.includes('--eval-always'),
       evalTiming: 'dom-ready',
       navigateTo: 'http://localhost:5173/',
@@ -363,6 +364,7 @@ test('eval-file plans a local script without reading it and accepts the usual ev
     const plan = JSON.parse(result.stdout) as {args: Array<string>}
     expect(plan).toMatchObject({
       evalFile: resolve(file),
+      evalCompiler: 'babel',
       evalAlways: Boolean(flags.length),
       evalTiming: flags.length ? 'page-load' : 'dom-ready',
     })
@@ -376,6 +378,22 @@ test('eval-file plans a local script without reading it and accepts the usual ev
     expect(result.stderr).toContain('--eval-file')
   }
 })
+test('eval-compiler accepts babel or false for either source and requires a managed eval', async () => {
+  for (const flags of [['--eval', '42'], ['--eval-file', 'showcase.ts']]) {
+    for (const compiler of ['babel', 'false']) {
+      const result = await dump('--background', ...flags, '--eval-compiler', compiler)
+      expect(result.code).toBe(0)
+      expect(JSON.parse(result.stdout)).toHaveProperty('evalCompiler', compiler === 'false' ? false : compiler)
+    }
+  }
+  const plain = await dump()
+  expect(JSON.parse(plain.stdout)).not.toHaveProperty('evalCompiler')
+  for (const flags of [['--eval-compiler=false'], ['--eval', '42', '--eval-compiler'], ['--eval', '42', '--eval-compiler', 'true'], ['--eval-compiler=babel', '--eval-file', 'showcase.ts', '--detached']]) {
+    const result = await dump(...flags)
+    expect(result.code).not.toBe(0)
+    expect(result.stderr).toContain('--eval')
+  }
+}, 15_000)
 test('eval timing is a managed launch option, independent of replay', async () => {
   for (const timing of ['context-ready', 'dom-ready', 'page-load', 'network-idle']) {
     const result = await dump('--background', '--eval', '42', '--eval-timing', timing)

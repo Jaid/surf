@@ -1,10 +1,12 @@
 import type {PrintLogCategory} from '../log/categories.ts'
 import type {ToolCallOptions} from '../webmcp/toolCalls.ts'
+import type {EvalCompiler} from './evalCompiler.ts'
 import type {EvalTiming} from './evalTiming.ts'
 
 import {defaultCacheFolder, resolvePath} from '../lib/paths.ts'
 import {resolvePrintLog} from '../log/categories.ts'
 import {enableWebMcp, resolveToolCalls, toolCallDefaults} from '../webmcp/toolCalls.ts'
+import {defaultEvalCompiler, parseEvalCompiler} from './evalCompiler.ts'
 import {defaultEvalTiming, parseEvalTiming} from './evalTiming.ts'
 
 export type LaunchOptions = ToolCallOptions & {
@@ -15,6 +17,7 @@ export type LaunchOptions = ToolCallOptions & {
   downloadFolder?: string
   eval?: string
   evalAlways?: boolean
+  evalCompiler?: EvalCompiler
   evalFile?: string
   evalTiming?: EvalTiming
   executableFile?: string
@@ -94,7 +97,7 @@ export const resolveOptions = (options: LaunchOptions = {}) => {
     throw new Error('Choose --app (chromeless window) or --kiosk (fullscreen), not both.')
   }
   if (options.eval !== undefined && (typeof options.eval !== 'string' || !options.eval.trim())) {
-    throw new Error('--eval expects a nonempty JavaScript string.')
+    throw new Error('--eval expects a nonempty script string.')
   }
   if (options.evalFile !== undefined) {
     if (options.eval !== undefined) {
@@ -111,6 +114,10 @@ export const resolveOptions = (options: LaunchOptions = {}) => {
   if (options.evalTiming !== undefined && !evaluate) {
     throw new Error('--eval-timing requires --eval or --eval-file.')
   }
+  if (options.evalCompiler !== undefined && !evaluate) {
+    throw new Error('--eval-compiler requires --eval or --eval-file.')
+  }
+  const evalCompiler = options.evalCompiler === undefined ? defaultEvalCompiler : parseEvalCompiler(options.evalCompiler)
   const evalTiming = options.evalTiming === undefined ? defaultEvalTiming : parseEvalTiming(options.evalTiming)
   if (options.betterIcon && (!options.app || process.platform !== 'win32' || !/^https?:/.test(url))) {
     throw new Error('--better-icon requires Windows, --app, and an HTTP(S) URL.')
@@ -135,6 +142,7 @@ export const resolveOptions = (options: LaunchOptions = {}) => {
   return {
     ...options,
     evalAlways: evaluate ? options.evalAlways ?? false : undefined,
+    evalCompiler: evaluate ? evalCompiler : undefined,
     evalFile: options.evalFile === undefined ? undefined : resolvePath(options.evalFile),
     evalTiming: evaluate ? evalTiming : undefined,
     extensions,

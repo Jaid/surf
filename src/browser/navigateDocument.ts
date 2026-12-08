@@ -2,8 +2,10 @@ import type {ResolvedLaunchOptions} from './options.ts'
 import type {CDPSession, Protocol, Target} from 'puppeteer-core'
 
 import {logText, remoteText} from '../log/format.ts'
+import {prepareEval} from './evalCompiler.ts'
 import {defaultEvalTiming} from './evalTiming.ts'
 import {observeMainFrame} from './observeMainFrame.ts'
+import {hasPageEval} from './options.ts'
 
 const lifecycleEvents = {
   'dom-ready': 'DOMContentLoaded',
@@ -87,11 +89,7 @@ const navigateWithEval = async (session: CDPSession, expression: string, {url, e
 }
 
 export const navigateDocument = async (target: Target, options: ResolvedLaunchOptions, toolSession?: CDPSession) => {
-  let expression = options.eval
-  if (options.evalFile !== undefined) {
-    const {compileEvalFile} = await import('./compileEvalFile.ts')
-    expression = await compileEvalFile(options.evalFile, target.browser())
-  }
+  const expression = hasPageEval(options) ? await prepareEval(options, target.browser()) : undefined
   const params = {url: options.url}
   if (toolSession && expression === undefined) {
     return toolSession.send('Page.navigate', params)

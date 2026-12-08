@@ -122,7 +122,7 @@ CDP grants full control over the session. Do not expose its port outside loopbac
 
 ### Running JavaScript on the page
 
-Use `--eval <javascript>` for inline JavaScript or `--eval-file <path>` for a local JavaScript or TypeScript file. Choose one source. Both run in the launch tab’s main frame, and `--eval-timing <mode>` selects when:
+Use `--eval <code>` for inline JavaScript or TypeScript, or `--eval-file <path>` to read a local script. Choose one source. Both run in the launch tab’s main frame, and `--eval-timing <mode>` selects when:
 
 | Mode | When the snippet runs |
 | --- | --- |
@@ -134,7 +134,7 @@ Use `--eval <javascript>` for inline JavaScript or `--eval-file <path>` for a lo
 For example, `dom-ready` is enough to center a viewport-height-wide strip of content for a square showcase recording:
 
 ```powershell
-surf localhost:5173 --app --eval "document.body.style.width = '100vh'; document.body.style.justifySelf = 'center'" --eval-timing dom-ready --eval-always
+surf localhost:5173 --app --eval "const body: HTMLElement = document.body; body.style.width = '100vh'; body.style.justifySelf = 'center'" --eval-timing dom-ready --eval-always
 ```
 
 To keep the same setup in `showcase.ts`:
@@ -149,11 +149,16 @@ body.style.justifySelf = 'center'
 surf localhost:5173 --app --eval-file ./showcase.ts --eval-always
 ```
 
-Surf resolves the file path from the launch directory (`~/` also works), reads it as UTF-8 and compiles it once before navigating. Babel’s TypeScript and env presets target the Chromium major version reported by the running browser; Surf does not load project Babel configs, type-check or bundle dependencies. Write a self-contained page script: `import type` is fine, but static runtime imports and exports are not. An unreadable file or Babel compile error fails startup. `--dump` shows the resolved path without reading it or starting a browser.
+`--eval-compiler` applies to both sources:
 
-The snippet runs once by default. `--eval-always` reapplies it at the **same milestone** on each full reload of that tab, including a hard refresh or `location.reload()`. File-backed evals reuse the compiled script; relaunch Surf to pick up edits. Navigating to another page does not trigger it, but reloading that page does. If the document is replaced before the milestone, its pending eval is skipped. Same-document history changes, iframes and other tabs do not trigger it. The example styles the page, not the browser window or recording dimensions.
+- `babel` (default) compiles once before navigation, targeting the Chromium major version reported by the running browser. Inline code and `.ts`, `.mts` and `.cts` files are parsed as TypeScript; `.js` files are parsed as JavaScript. Surf does not load project Babel configs, type-check or bundle dependencies. Write a self-contained page script: `import type` is fine, but static runtime imports and exports are not. A Babel compile error fails startup.
+- `false` skips Babel and passes the source text unchanged to Chromium. Use this for raw JavaScript semantics. TypeScript annotations are not removed; syntax errors are reported by the page at the selected eval timing instead of during startup. For example: `surf localhost:5173 --eval-compiler false --eval "document.title = 'Showcase'"`.
 
-Use trusted scripts only. The return value is ignored; page execution errors go to stderr (or the `--background` session log) without closing the browser. `--detached` has no page connection and cannot run scripts. Library launches accept `eval` or `evalFile` with the same options, for example `{evalFile: './showcase.ts', evalTiming: 'dom-ready', evalAlways: true}`. Surf exports the `EvalTiming` type and the `evalTimings` list.
+Surf resolves file paths from the launch directory (`~/` also works) and reads the file as UTF-8 once before navigation. An unreadable file fails startup in either mode. `--dump` shows the compiler and source (inline text or resolved path) without reading files, compiling code or starting a browser.
+
+The snippet runs once by default. `--eval-always` reapplies it at the **same milestone** on each full reload of that tab, including a hard refresh or `location.reload()`. In either compiler mode, reloads reuse the same script; relaunch Surf to pick up file edits. Navigating to another page does not trigger it, but reloading that page does. If the document is replaced before the milestone, its pending eval is skipped. Same-document history changes, iframes and other tabs do not trigger it. The example styles the page, not the browser window or recording dimensions.
+
+Use trusted scripts only. The return value is ignored; page execution errors go to stderr (or the `--background` session log) without closing the browser. `--detached` has no page connection and cannot run scripts. Library launches accept `eval` or `evalFile` with the same options, for example `{evalFile: './showcase.ts', evalTiming: 'dom-ready', evalAlways: true}`. Set `evalCompiler: false` to disable compilation. Surf exports the `EvalCompiler` and `EvalTiming` types and the `evalTimings` list.
 
 ### Loading local extensions
 

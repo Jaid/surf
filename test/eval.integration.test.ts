@@ -5,6 +5,19 @@ import {evalTimings} from '../src/browser/evalTiming.ts'
 
 const executableFile = Bun.env.SURF_TEST_BROWSER
 const integration = test.skipIf(!executableFile)
+integration('disabling the eval compiler preserves JavaScript parsing in the page', async () => {
+  await using session = await BrowserSession.launch({
+    executableFile,
+    args: ['--headless=new'],
+    url: 'about:blank#raw',
+    evalCompiler: false,
+    // In TypeScript, x<y>(z) is a call with a type argument; in JavaScript it is two comparisons.
+    eval: 'const x = 1, y = 2, z = 0; document.title = String(x < y > (z))',
+  })
+  const target = await session.browser.waitForTarget(candidate => candidate.url() === 'about:blank#raw')
+  const page = (await target.page())!
+  await page.waitForFunction('document.title === "true"', {timeout: 5000})
+}, 30_000)
 integration('eval styles the launch document once, optionally reapplying only on full reloads', async () => {
   using server = Bun.serve({
     hostname: '127.0.0.1',
@@ -17,7 +30,7 @@ integration('eval styles the launch document once, optionally reapplying only on
       url: server.url.href,
       app: true,
       args: ['--headless=new'],
-      eval: "document.body.style.width = '100vh'; document.body.style.justifySelf = 'center'; sessionStorage.passes = Number(sessionStorage.passes ?? 0) + 1",
+      eval: "const body: HTMLElement = document.body; body.style.width = '100vh'; body.style.justifySelf = 'center'; sessionStorage.passes = Number(sessionStorage.passes ?? 0) + 1",
       evalAlways,
     })
     const target = await session.browser.waitForTarget(candidate => candidate.url() === server.url.href)
