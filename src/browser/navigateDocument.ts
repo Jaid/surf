@@ -87,14 +87,19 @@ const navigateWithEval = async (session: CDPSession, expression: string, {url, e
 }
 
 export const navigateDocument = async (target: Target, options: ResolvedLaunchOptions, toolSession?: CDPSession) => {
+  let expression = options.eval
+  if (options.evalFile !== undefined) {
+    const {compileEvalFile} = await import('./compileEvalFile.ts')
+    expression = await compileEvalFile(options.evalFile, target.browser())
+  }
   const params = {url: options.url}
-  if (toolSession && options.eval === undefined) {
+  if (toolSession && expression === undefined) {
     return toolSession.send('Page.navigate', params)
   }
   const session = await target.createCDPSession()
-  if (options.eval !== undefined) {
+  if (expression !== undefined) {
     // Reload evaluation can outlive a one-shot tool chain, so it owns its session.
-    return navigateWithEval(session, options.eval, options)
+    return navigateWithEval(session, expression, options)
   }
   try {
     return await session.send('Page.navigate', params)

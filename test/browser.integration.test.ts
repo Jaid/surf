@@ -188,10 +188,34 @@ integration('background worker reports readiness and cleans its profile after br
     })
   }
 }, 45_000)
-integration('background CLI exits while its worker continues applying eval on reload', async () => {
+integration('an invalid eval file fails startup before navigating to the requested URL', async () => {
+  await using tmp = await fs.promises.mkdtempDisposable(join(tmpdir(), 'surf-invalid-eval-'))
+  const file = join(tmp.path, 'invalid.ts')
+  await Bun.write(file, 'const width: = 42')
+  let requests = 0
+  using server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: () => {
+      requests++
+      return new Response('unexpected navigation')
+    },
+  })
+  await expect(BrowserSession.launch({
+    executableFile,
+    url: server.url.href,
+    args: ['--headless=new'],
+    evalFile: file,
+  }).then(session => session.close())).rejects.toThrow(`--eval-file ${JSON.stringify(file)}`)
+  expect(requests).toBe(0)
+}, 30_000)
+integration('background CLI compiles a relative TypeScript eval file once and reapplies it on reload', async () => {
   const cacheFolder = await fs.mkdtemp(join(tmpdir(), 'surf-background-cli-test-'))
   try {
-    const child = Bun.spawn([process.execPath, join(import.meta.dir, '../src/main.ts'), 'about:blank#showcase', '--eval', 'document.body.style.width = "100vh"', '--eval-timing', 'page-load', '--eval-always', '--background', '--cache-folder', cacheFolder, '--executable-file', executableFile!, '--', '--headless=new'], {
+    const file = 'square showcase.ts'
+    await Bun.write(join(cacheFolder, file), 'const body: HTMLElement = document.body; body.style.width = "100vh"')
+    const child = Bun.spawn([process.execPath, join(import.meta.dir, '../src/main.ts'), 'about:blank#showcase', '--eval-file', file, '--eval-timing', 'page-load', '--eval-always', '--background', '--cache-folder', cacheFolder, '--executable-file', executableFile!, '--', '--headless=new'], {
+      cwd: cacheFolder,
       stdout: 'pipe',
       stderr: 'pipe',
     })
@@ -210,6 +234,7 @@ integration('background CLI exits while its worker continues applying eval on re
       const target = await browser.waitForTarget(candidate => candidate.url() === 'about:blank#showcase')
       const page = (await target.page())!
       await page.waitForFunction('document.body?.style.width === "100vh"', {timeout: 5000})
+      await fs.unlink(join(cacheFolder, file))
       await page.reload()
       await page.waitForFunction('document.body?.style.width === "100vh"', {timeout: 5000})
     }

@@ -15,6 +15,7 @@ export type LaunchOptions = ToolCallOptions & {
   downloadFolder?: string
   eval?: string
   evalAlways?: boolean
+  evalFile?: string
   evalTiming?: EvalTiming
   executableFile?: string
   extensions?: ReadonlyArray<string>
@@ -28,6 +29,8 @@ export type LaunchOptions = ToolCallOptions & {
   url?: string
   userDataDir?: string
 }
+
+export const hasPageEval = (options: LaunchOptions) => options.eval !== undefined || options.evalFile !== undefined
 
 export const normalizeUrl = (input = 'https://google.com') => {
   const value = input.trim()
@@ -93,11 +96,20 @@ export const resolveOptions = (options: LaunchOptions = {}) => {
   if (options.eval !== undefined && (typeof options.eval !== 'string' || !options.eval.trim())) {
     throw new Error('--eval expects a nonempty JavaScript string.')
   }
-  if (options.evalAlways !== undefined && options.eval === undefined) {
-    throw new Error('--eval-always requires --eval.')
+  if (options.evalFile !== undefined) {
+    if (options.eval !== undefined) {
+      throw new Error('Choose --eval or --eval-file, not both.')
+    }
+    if (typeof options.evalFile !== 'string' || !options.evalFile.trim() || options.evalFile.includes('\0')) {
+      throw new Error('--eval-file expects a nonempty local file path without NUL characters.')
+    }
   }
-  if (options.evalTiming !== undefined && options.eval === undefined) {
-    throw new Error('--eval-timing requires --eval.')
+  const evaluate = hasPageEval(options)
+  if (options.evalAlways !== undefined && !evaluate) {
+    throw new Error('--eval-always requires --eval or --eval-file.')
+  }
+  if (options.evalTiming !== undefined && !evaluate) {
+    throw new Error('--eval-timing requires --eval or --eval-file.')
   }
   const evalTiming = options.evalTiming === undefined ? defaultEvalTiming : parseEvalTiming(options.evalTiming)
   if (options.betterIcon && (!options.app || process.platform !== 'win32' || !/^https?:/.test(url))) {
@@ -122,8 +134,9 @@ export const resolveOptions = (options: LaunchOptions = {}) => {
   }
   return {
     ...options,
-    evalAlways: options.eval === undefined ? undefined : options.evalAlways ?? false,
-    evalTiming: options.eval === undefined ? undefined : evalTiming,
+    evalAlways: evaluate ? options.evalAlways ?? false : undefined,
+    evalFile: options.evalFile === undefined ? undefined : resolvePath(options.evalFile),
+    evalTiming: evaluate ? evalTiming : undefined,
     extensions,
     printLog: resolvePrintLog(options.printLog),
     toolCalls,
@@ -159,7 +172,7 @@ export const performanceArguments = (options: ResolvedLaunchOptions) => (options
 ] : [])
 
 // Install observers and permissions before the page makes its first request or registers tools.
-export const defersNavigation = (options: ResolvedLaunchOptions) => options.eval !== undefined || options.printLog.length > 0 || options.grant.length > 0 || options.toolCalls.length > 0 || options.extensions.length > 0
+export const defersNavigation = (options: ResolvedLaunchOptions) => hasPageEval(options) || options.printLog.length > 0 || options.grant.length > 0 || options.toolCalls.length > 0 || options.extensions.length > 0
 
 // Chromium ignores --app for non-web-safe schemes like about: and opens a regular tabbed window instead.
 const appPlaceholderUrl = 'data:,'
@@ -169,7 +182,7 @@ const initialUrl = (options: ResolvedLaunchOptions) => {
   }
   // Even a fragment of the placeholder needs a new document for --eval.
   const placeholder = options.app ? appPlaceholderUrl : 'about:blank'
-  return options.eval !== undefined && options.url.startsWith(`${placeholder}#`) ? 'data:,surf' : placeholder
+  return hasPageEval(options) && options.url.startsWith(`${placeholder}#`) ? 'data:,surf' : placeholder
 }
 
 export const browserArguments = (options: ResolvedLaunchOptions, userDataDir: string) => [

@@ -84,11 +84,15 @@ const mainCommand = defineCommand({
     evalAlways: {
       type: Boolean,
       default: switchDefault(false),
-      description: 'Repeat --eval on each full reload of the launch tab',
+      description: 'Repeat the page script on each full reload of the launch tab',
+    },
+    evalFile: {
+      type: String,
+      description: 'Run a local JavaScript or TypeScript file in the launch tab instead of --eval',
     },
     evalTiming: {
       type: parseEvalTiming,
-      description: `When to run --eval: ${evalTimings.join(', ')} (default: ${defaultEvalTiming})`,
+      description: `When to run --eval or --eval-file: ${evalTimings.join(', ')} (default: ${defaultEvalTiming})`,
     },
     tool: {
       type: [String],

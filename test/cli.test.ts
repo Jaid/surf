@@ -355,6 +355,27 @@ test('eval preserves JavaScript as one page option, with opt-in reloads', async 
     expect(result.stderr).toContain('--eval')
   }
 })
+test('eval-file plans a local script without reading it and accepts the usual eval policies', async () => {
+  const file = 'missing path/showcase.ts'
+  for (const flags of [[], ['--background', '--eval-always', '--eval-timing=page-load']]) {
+    const result = await dump('--app', '--eval-file', file, ...flags)
+    expect(result.code).toBe(0)
+    const plan = JSON.parse(result.stdout) as {args: Array<string>}
+    expect(plan).toMatchObject({
+      evalFile: resolve(file),
+      evalAlways: Boolean(flags.length),
+      evalTiming: flags.length ? 'page-load' : 'dom-ready',
+    })
+    expect(plan).not.toHaveProperty('eval')
+    expect(plan.args.at(-1)).toBe('--app=data:,')
+    expect(plan.args.join(' ')).not.toContain(file)
+  }
+  for (const flags of [[], [' '], ['--', '--mute-audio'], [file, '--eval', '42'], [file, '--detached']]) {
+    const result = await dump('--eval-file', ...flags)
+    expect(result.code).not.toBe(0)
+    expect(result.stderr).toContain('--eval-file')
+  }
+})
 test('eval timing is a managed launch option, independent of replay', async () => {
   for (const timing of ['context-ready', 'dom-ready', 'page-load', 'network-idle']) {
     const result = await dump('--background', '--eval', '42', '--eval-timing', timing)

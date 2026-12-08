@@ -5,7 +5,7 @@ export const normalizeArgs = (args: ReadonlyArray<string>): Array<string> => {
     if (boundary !== -1 && index >= boundary) {
       return arg
     }
-    if ((arg === '--tool' || arg === '--eval') && index + 1 === boundary) {
+    if (index + 1 === boundary && ['--eval', '--eval-file', '--tool'].includes(arg)) {
       return `${arg}=`
     }
     if (arg === '--trace' && (index + 1 === args.length || args[index + 1].startsWith('-'))) {
